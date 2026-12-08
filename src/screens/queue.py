@@ -23,7 +23,7 @@ def _job_card(controller, job) -> ft.Control:
                 ),
                 ft.Container(expand=True),
                 ft.Text(
-                    job.status,
+                    job.status.capitalize(),
                     size=tokens.FONT_XS,
                     color=theme.warn(page)
                     if job.status in ("failed", "interrupted")
@@ -166,7 +166,7 @@ def _preview(controller, job) -> None:
             ft.Container(
                 content=ft.InteractiveViewer(
                     content=ft.Image(
-                        src=str(path),
+                        src=path.read_bytes(),
                         fit=ft.BoxFit.CONTAIN,
                         height=280,
                     ),

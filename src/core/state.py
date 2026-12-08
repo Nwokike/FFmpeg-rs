@@ -34,7 +34,9 @@ class JobRecord:
 
     @property
     def cancellable(self) -> bool:
-        return self.status in ("pending", "running") and self.op == "remux"
+        # Pending jobs of any kind can be removed before the worker starts.
+        # Once a transcode is running, engine 0.9.9 has no cancel token.
+        return self.status == "pending" or (self.status == "running" and self.op == "remux")
 
 
 @dataclass

@@ -66,7 +66,7 @@ def _tile(controller, key: str, name: str, desc: str, icon: str) -> ft.Control:
             tight=True,
         ),
         padding=tokens.SPACE_MD,
-        col={"xs": 6, "sm": 4, "md": 3},
+        col={"xs": 6, "sm": 4, "lg": 3},
         bgcolor=theme.surface(page),
         border=ft.Border.all(1, theme.border(page)),
         border_radius=tokens.RADIUS_LG,

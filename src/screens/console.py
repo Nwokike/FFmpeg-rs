@@ -12,6 +12,11 @@ import flet as ft
 from components.ui import fmt_bytes
 from core import theme, tokens
 
+# The output panel is always terminal-dark, regardless of app theme.
+_OUTPUT_OK = "#A6E3A1"
+_OUTPUT_WARN = "#F59E0B"
+_OUTPUT_ERROR = "#FFB4AB"
+
 _HELP = (
     "Ctrl+Enter plan · Ctrl+Shift+Enter plan and run · F1 help. "
     "Flags: -i, -c/-c:v/-c:a/-c:s, -map, -vn/-an/-sn/-dn, -ss/-t/-to, "
@@ -24,7 +29,7 @@ def _output_data(cell, job) -> list[tuple[str, str]]:
     if cell.output_cleared:
         return []
     if cell.error:
-        return [(cell.error, theme.DANGER_RED)]
+        return [(cell.error, _OUTPUT_ERROR)]
     if job is None:
         return []
     lines: list[tuple[str, str]] = []
@@ -44,18 +49,18 @@ def _output_data(cell, job) -> list[tuple[str, str]]:
     elif job.status == "interrupted":
         status = "Interrupted"
     status_color = (
-        theme.SUCCESS_GREEN
+        _OUTPUT_OK
         if job.status == "completed"
-        else theme.DANGER_RED
+        else _OUTPUT_ERROR
         if job.status in ("failed", "interrupted")
         else None
     )
     lines.append((status, status_color))
     if job.running and job.op == "remux":
         lines.append((f"progress {int((job.progress or 0) * 100)}%", None))
-    lines.extend((warning, theme.ACCENT_AMBER) for warning in job.warnings)
+    lines.extend((warning, _OUTPUT_WARN) for warning in job.warnings)
     if job.error:
-        lines.append((job.error, theme.DANGER_RED))
+        lines.append((job.error, _OUTPUT_ERROR))
     return lines
 
 
