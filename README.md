@@ -16,9 +16,22 @@ artifact, not the scope.
 
 ## Status
 
-Verification build in progress. The first artifact is an APK that imports the
-PyO3 module and runs a real WAV probe/transcode self-test on the device. The full
-studio UI follows after that passes.
+The app is `ng.kiri.ffmpeg` — the retired FFmpeg AV bundle, now built on the
+Remade engine. The studio is engine-driven:
+
+- Home, Inspector, Targets and Catalog read the live registries.
+- Convert exposes the complete `OutputSpec` surface; Remux has real progress and
+  cancellation; Trim and Filters run through the engine.
+- Console accepts the FFmpeg-style flags that map to the engine and refuses
+  everything else with the supported list.
+- Queue, history, onboarding, settings, licenses and AdMob consent are wired.
+
+Engine 0.9.9 has no concat/join, target-size two-pass compression, loudness/EQ,
+capture, live recording, image-sequence extraction or subtitle burning. Those
+screens are deliberately absent; they are added only when the engine adds the
+capability.
+
+The verification path remains available through Settings → Run engine self-test.
 
 ## Android ABIs
 

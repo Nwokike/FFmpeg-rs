@@ -34,7 +34,7 @@ not provide. Patching the engine or dropping HEVC to keep 32-bit would be worse
 than shipping the two ABIs that compile.
 
 The APK is signed with a CI verification key, not the Play key. Uninstall any
-earlier build with the same bundle id (`ng.kiri.remadeffmpeg`) before installing.
+earlier build with the same bundle id (`ng.kiri.ffmpeg`) before installing.
 
 ## Result
 

@@ -31,6 +31,7 @@ date. Source requests: contact@nwokike.ng
 | Package | Requirement | Installed | License |
 |---|---|---|---|
 | flet | flet==1.1.4 | - | See package metadata |
+| flet-ads | flet-ads==1.1.4 | - | See package metadata |
 | remade-ffmpeg-pyo3 | remade-ffmpeg-pyo3==0.9.9 | - | See package metadata |
 
 ## Rust dependencies

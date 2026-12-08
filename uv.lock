@@ -205,6 +205,18 @@ wheels = [
 ]
 
 [[package]]
+name = "flet-ads"
+version = "1.1.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "flet" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/8d/80/4cab47473481dfd11189d0430da26546d732515f195f3ae54cc926bd7acd/flet_ads-1.1.4.tar.gz", hash = "sha256:f7f2c8aa7005ada3013cdc6d428feb7f84f930b387c6081263b407b43fac4344", size = 16634, upload-time = "2026-11-26T20:42:58.847Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/74/9c/fc74023bf2892b9feaf12bc50945ce56c033c842c62895d3ebe0db899f4d/flet_ads-1.1.4-py3-none-any.whl", hash = "sha256:4a782b0a6350d4c2d00eea0ccac05d5373492a28b1f1c2061647175627ffbadd", size = 21526, upload-time = "2026-11-26T20:42:58.101Z" },
+]
+
+[[package]]
 name = "flet-cli"
 version = "1.1.4"
 source = { registry = "https://pypi.org/simple" }
@@ -670,6 +682,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "flet" },
+    { name = "flet-ads" },
     { name = "remade-ffmpeg-pyo3" },
 ]
 
@@ -685,6 +698,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "flet", specifier = "==1.1.4" },
+    { name = "flet-ads", specifier = "==1.1.4" },
     { name = "remade-ffmpeg-pyo3", directory = "native" },
 ]
 

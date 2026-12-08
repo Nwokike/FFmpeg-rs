@@ -10,10 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import flet as ft
 
-from app_shell import build_shell
+from app_controller import AppController
 from core import theme
 from core.constants import APP_NAME
-from services.engine_service import EngineService
 
 logging.basicConfig(
     level=logging.INFO,
@@ -25,28 +24,25 @@ logging.basicConfig(
 def main(page: ft.Page) -> None:
     page.title = APP_NAME
     page.theme_mode = ft.ThemeMode.SYSTEM
+    page.theme, page.dark_theme = theme.build_theme()
+    page.fonts = theme.FONT_FILES
     page.bgcolor = theme.bg(page)
     page.padding = 0
     page.spacing = 0
 
     try:
-        page.window.width = 440
-        page.window.height = 900
-        page.window.min_width = 340
-        page.window.min_height = 600
+        page.window.width = 460
+        page.window.height = 920
+        page.window.min_width = 360
+        page.window.min_height = 640
     except Exception:
         pass
 
-    service = EngineService()
-
-    def rebuild(_event=None) -> None:
-        page.bgcolor = theme.bg(page)
-        page.controls.clear()
-        page.add(build_shell(page, service))
-        page.update()
-
-    page.on_platform_brightness_change = lambda _e: rebuild()
-    rebuild()
+    controller = AppController(page)
+    page.on_platform_brightness_change = lambda _e: controller.render()
+    page.on_resize = lambda _e: controller.render()
+    page.on_disconnect = lambda _e: page.run_task(controller.jobs.close)
+    controller.render()
 
 
 if __name__ == "__main__":

@@ -1,0 +1,88 @@
+"""First-run onboarding and terms gate."""
+
+from __future__ import annotations
+
+import flet as ft
+
+from core import theme, tokens
+from core.assets import app_icon_svg
+from core.constants import APP_NAME, DISCLAIMER
+
+
+def build_onboarding(controller) -> ft.Control:
+    page = controller.page
+    points = (
+        (ft.Icons.MEMORY, "In-process engine", "Remade FFmpeg runs inside the app through PyO3."),
+        (
+            ft.Icons.LOCK_OUTLINE,
+            "Local by design",
+            "Media never leaves the device; no upload, no subprocess.",
+        ),
+        (
+            ft.Icons.TUNE_ROUNDED,
+            "Only real capabilities",
+            "Every codec, container and target is read from the engine.",
+        ),
+    )
+    return ft.Container(
+        content=ft.Column(
+            controls=[
+                ft.Image(
+                    src=app_icon_svg(),
+                    width=tokens.ICON_HERO,
+                    height=tokens.ICON_HERO,
+                    fit=ft.BoxFit.CONTAIN,
+                    color=None if theme.is_light(page) else theme.WHITE,
+                    color_blend_mode=ft.BlendMode.SRC_IN,
+                ),
+                ft.Text(
+                    APP_NAME,
+                    size=tokens.FONT_XXL,
+                    weight=ft.FontWeight.BOLD,
+                    color=theme.text(page),
+                ),
+                ft.Text(
+                    "A complete studio for the Remade With Rust engine.",
+                    size=tokens.FONT_SM,
+                    color=theme.text_dim(page),
+                    text_align=ft.TextAlign.CENTER,
+                ),
+                *[
+                    ft.Row(
+                        controls=[
+                            ft.Icon(icon, size=tokens.ICON_MD, color=theme.primary(page)),
+                            ft.Column(
+                                controls=[
+                                    ft.Text(
+                                        title,
+                                        size=tokens.FONT_SM,
+                                        weight=ft.FontWeight.BOLD,
+                                        color=theme.text(page),
+                                    ),
+                                    ft.Text(body, size=tokens.FONT_XS, color=theme.text_dim(page)),
+                                ],
+                                spacing=0,
+                                expand=True,
+                            ),
+                        ],
+                        spacing=tokens.SPACE_SM,
+                    )
+                    for icon, title, body in points
+                ],
+                ft.Text(DISCLAIMER, size=tokens.FONT_XS, color=theme.text_dim(page)),
+                ft.FilledButton(
+                    "Enter the studio",
+                    icon=ft.Icons.ARROW_FORWARD_ROUNDED,
+                    height=tokens.CONTROL_LG,
+                    on_click=lambda _e: controller.complete_onboarding(),
+                ),
+            ],
+            spacing=tokens.SPACE_MD,
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            scroll=ft.ScrollMode.AUTO,
+            expand=True,
+        ),
+        padding=tokens.SPACE_XL,
+        expand=True,
+        alignment=ft.Alignment.CENTER,
+    )

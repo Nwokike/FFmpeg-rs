@@ -41,6 +41,24 @@ def test_engine_pin_is_exact_everywhere() -> None:
     assert 'version: "0.9.9"' in recipe
 
 
+def test_identity_is_the_retired_ffmpeg_bundle() -> None:
+    root = _pyproject(ROOT / "pyproject.toml")
+    android = root["tool"]["flet"]["android"]
+
+    assert android["bundle_id"] == "ng.kiri.ffmpeg"
+    assert android["meta_data"]["com.google.android.gms.ads.APPLICATION_ID"] == (
+        "ca-app-pub-5679949845754640~8554716742"
+    )
+    assert "flet-ads==1.1.4" in root["project"]["dependencies"]
+    assert "ng.kiri.remadeffmpeg" not in (ROOT / "version.json").read_text(encoding="utf-8")
+
+
+def test_brand_assets_are_present() -> None:
+    for name in ("icon.svg", "icon.png", "icon_android.png"):
+        assert (ROOT / "src" / "assets" / name).is_file()
+    assert (ROOT / "android_res" / "drawable-xxxhdpi" / "ic_stat_ffmpeg.png").is_file()
+
+
 def test_android_abis_match_the_recipe_exclusion() -> None:
     root = _pyproject(ROOT / "pyproject.toml")
     android = root["tool"]["flet"]["android"]

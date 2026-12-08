@@ -25,7 +25,7 @@ from core.constants import (
 )
 
 _LICENSES_DIR = Path(__file__).resolve().parent.parent / "LICENSES"
-_PY_DISTS = ("flet", "remade-ffmpeg-pyo3")
+_PY_DISTS = ("flet", "flet-ads", "remade-ffmpeg-pyo3")
 
 
 def _dist(dist: str) -> tuple[str, str]:

@@ -7,6 +7,7 @@ requires-python = ">=3.14"
 license = { text = "Apache-2.0" }
 dependencies = [
   "flet==1.1.4",
+  "flet-ads==1.1.4",
   "remade-ffmpeg-pyo3==0.9.9",
 ]
 
@@ -32,10 +33,18 @@ path = "src"
 name = "flet"
 
 [tool.flet.android]
-bundle_id = "ng.kiri.remadeffmpeg"
+bundle_id = "ng.kiri.ffmpeg"
 target_arch = ["arm64-v8a", "x86_64"]
 split_per_abi = true
 legacy_packaging = true
+res_dir = "android_res"
+
+[tool.flet.android.meta_data]
+"com.google.android.gms.ads.APPLICATION_ID" = "ca-app-pub-5679949845754640~8554716742"
+
+[tool.flet.android.permission]
+"android.permission.INTERNET" = true
+"android.permission.ACCESS_NETWORK_STATE" = true
 
 [dependency-groups]
 dev = [
@@ -50,6 +59,7 @@ dev = [
 pythonpath = ["src"]
 testpaths = ["tests"]
 addopts = ["-ra", "-q"]
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
 line-length = 100

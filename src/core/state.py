@@ -1,0 +1,62 @@
+"""Application state shared by the controller and screens."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from time import time
+
+
+@dataclass
+class JobRecord:
+    """One queued or finished engine operation."""
+
+    id: str
+    op: str
+    input_path: str
+    output_path: str
+    params: dict = field(default_factory=dict)
+    status: str = "pending"  # pending, running, completed, failed, cancelled
+    progress: float | None = None
+    message: str = "Queued"
+    warnings: list[str] = field(default_factory=list)
+    error: str = ""
+    created_at: float = field(default_factory=time)
+    finished_at: float | None = None
+    output_size: int | None = None
+
+    @property
+    def running(self) -> bool:
+        return self.status == "running"
+
+    @property
+    def finished(self) -> bool:
+        return self.status in ("completed", "failed", "cancelled")
+
+    @property
+    def cancellable(self) -> bool:
+        return self.status in ("pending", "running") and self.op == "remux"
+
+
+@dataclass
+class AppState:
+    active_view: str = "home"
+    active_tab: int = 0
+    theme_mode: str = "system"
+    media_path: str | None = None
+    probe: object | None = None
+    streams: list = field(default_factory=list)
+    chapters: list = field(default_factory=list)
+    targets: object | None = None
+    selected_target: str | None = None
+    draft: dict = field(default_factory=dict)
+    console_cells: list = field(default_factory=list)
+    pending_plan: object | None = None
+    jobs: list[JobRecord] = field(default_factory=list)
+    selected_job_id: str | None = None
+    onboarding_done: bool = False
+    message: str = ""
+    error: str = ""
+    engine_error: str = ""
+    engine_version: str = "not loaded"
+    codec_count: int = 0
+    format_count: int = 0
