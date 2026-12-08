@@ -1,0 +1,186 @@
+name: App Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  FLET_CLI_NO_RICH_OUTPUT: "1"
+  UV_PYTHON: "3.14"
+  APP_VERSION: "0.1.0"
+  APP_BUILD: "1"
+  # Mobile Forge main, pinned. Bump deliberately.
+  MOBILE_FORGE_REF: "771eb5833d340d13b437b9df1cfcf742fd1c507b"
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v10.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+      - name: Install Python tooling
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install \
+            "flet==1.1.4" "flet-ads==1.1.4" \
+            "pytest>=9.1.1" "pytest-asyncio>=1.4.1" "ruff>=0.17.1"
+      - name: Ruff
+        run: |
+          ruff check src tests scripts
+          ruff format --check src tests scripts
+      - name: Tests
+        run: pytest -q
+      - name: Rust format
+        run: cargo fmt --manifest-path native/Cargo.toml -- --check
+      - name: Rust clippy
+        run: cargo clippy --manifest-path native/Cargo.toml --lib -- -D warnings
+
+  android-wheel:
+    needs: [quality]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+          target: aarch64-linux-android,arm-linux-androideabi,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+      - name: Clone Mobile Forge at the pinned commit
+        run: |
+          git clone --filter=blob:none https://github.com/flet-dev/mobile-forge.git mobile-forge
+          git -C mobile-forge checkout "$MOBILE_FORGE_REF"
+      - name: Install NDK r27d
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          bash mobile-forge/.ci/install_ndk.sh r27d
+      - name: Stage the recipe
+        run: |
+          mkdir -p mobile-forge/recipes/remade-ffmpeg-pyo3
+          cp -a recipes/remade-ffmpeg-pyo3/. mobile-forge/recipes/remade-ffmpeg-pyo3/
+      - name: Serve the native source tree
+        run: |
+          source_dir="$RUNNER_TEMP/ffmpeg-source/remade-ffmpeg-pyo3-0.9.9"
+          http_dir="$RUNNER_TEMP/ffmpeg-http"
+          mkdir -p "$source_dir" "$http_dir"
+          tar -C native --exclude=target -cf - . | tar -C "$source_dir" -xf -
+          tar -czf "$http_dir/remade-ffmpeg-pyo3-0.9.9.tar.gz" \
+            -C "$RUNNER_TEMP/ffmpeg-source" remade-ffmpeg-pyo3-0.9.9
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$http_dir" \
+            >"$RUNNER_TEMP/http.log" 2>&1 &
+          echo $! >"$RUNNER_TEMP/http.pid"
+      - name: Build the cp314 wheels for all three ABIs
+        working-directory: mobile-forge
+        run: |
+          set -euo pipefail
+          source ./setup.sh 3.14 android
+          if ! forge android remade-ffmpeg-pyo3; then
+            tail -n 200 logs/*.log errors/*.log 2>/dev/null || true
+            exit 1
+          fi
+          ls -lh dist
+          for tag in arm64_v8a armeabi_v7a x86_64; do
+            ls dist/*cp314*cp314*android_24_${tag}.whl
+          done
+      - name: Stop the source server
+        if: always()
+        run: kill "$(cat "$RUNNER_TEMP/http.pid")" 2>/dev/null || true
+      - name: Upload wheels
+        uses: actions/upload-artifact@v4
+        with:
+          name: remade-ffmpeg-wheels
+          path: mobile-forge/dist/*.whl
+          if-no-files-found: error
+
+  apk:
+    needs: [android-wheel]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v10.0.1
+      - name: Download wheels
+        uses: actions/download-artifact@v4
+        with:
+          name: remade-ffmpeg-wheels
+          path: wheels
+      - name: Install the Flet CLI in a project virtualenv
+        run: |
+          uv venv .venv --python 3.14
+          uv pip install --python .venv/bin/python "flet-cli==1.1.4"
+      - name: Create a verification signing key
+        run: |
+          keytool -genkeypair -v \
+            -keystore verification.jks \
+            -storepass verification -keypass verification \
+            -alias verification -keyalg RSA -keysize 2048 -validity 3650 \
+            -dname "CN=Remade FFmpeg Verification, OU=Kiri Research Labs, O=Kiri Research Labs, C=NG"
+      - name: Build the per-ABI APKs
+        env:
+          PIP_FIND_LINKS: ${{ github.workspace }}/wheels
+          FLET_ANDROID_SIGNING_KEY_STORE: ${{ github.workspace }}/verification.jks
+          FLET_ANDROID_SIGNING_KEY_ALIAS: verification
+          FLET_ANDROID_SIGNING_KEY_STORE_PASSWORD: verification
+          FLET_ANDROID_SIGNING_KEY_PASSWORD: verification
+        run: |
+          .venv/bin/flet build apk --yes -v \
+            --build-version "$APP_VERSION" --build-number "$APP_BUILD"
+          ls -lh build/apk/*.apk
+      - name: Verify the engine extension ships in every ABI
+        run: |
+          set -euo pipefail
+          for apk in build/apk/*.apk; do
+            case "$apk" in
+              *arm64*) abi=arm64-v8a ;;
+              *armeabi*|*armv7*) abi=armeabi-v7a ;;
+              *x86_64*) abi=x86_64 ;;
+              *) echo "::error::unexpected APK name $apk"; exit 1 ;;
+            esac
+            if ! unzip -l "$apk" | grep -q "lib/$abi/libremade_ffmpeg"; then
+              echo "::error::libremade_ffmpeg missing from $apk ($abi)"
+              exit 1
+            fi
+            echo "$apk: $abi extension present"
+          done
+      - name: Verify 16 KB page alignment
+        run: python scripts/check_elf_alignment.py build/apk/*.apk
+      - name: Write third-party sources
+        run: python scripts/generate_third_party_sources.py
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: remade-ffmpeg-apk
+          path: build/apk/*.apk
+          if-no-files-found: error
+      - name: Upload third-party sources
+        uses: actions/upload-artifact@v4
+        with:
+          name: remade-ffmpeg-sources
+          path: THIRD-PARTY-SOURCES.md
+          if-no-files-found: error

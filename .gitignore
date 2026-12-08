@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+wheels/
+*.whl
+.flet/
+native/target/
+.pytest_cache/
+.ruff_cache/
+*.jks
+.idea/
+.DS_Store

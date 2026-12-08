@@ -1,0 +1,61 @@
+"""Cross-file identity checks: versions, pins, ABIs and license files."""
+
+from __future__ import annotations
+
+import json
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _pyproject(path: Path) -> dict:
+    with path.open("rb") as handle:
+        return tomllib.load(handle)
+
+
+def _cargo_pin(value) -> str:
+    return value if isinstance(value, str) else value["version"]
+
+
+def test_app_version_and_build_are_consistent() -> None:
+    root = _pyproject(ROOT / "pyproject.toml")
+    native = _pyproject(ROOT / "native" / "pyproject.toml")
+    feed = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))
+
+    assert root["project"]["version"] == feed["version"] == "0.1.0"
+    assert root["tool"]["flet"]["build_number"] == feed["build_number"] == 1
+    assert native["project"]["version"] == "0.9.9"
+
+
+def test_engine_pin_is_exact_everywhere() -> None:
+    root = _pyproject(ROOT / "pyproject.toml")
+    cargo = _pyproject(ROOT / "native" / "Cargo.toml")
+    recipe = (ROOT / "recipes" / "remade-ffmpeg-pyo3" / "meta.yaml").read_text(encoding="utf-8")
+
+    assert "remade-ffmpeg-pyo3==0.9.9" in root["project"]["dependencies"]
+    assert _cargo_pin(cargo["dependencies"]["remade-ffmpeg"]) == "=0.9.9"
+    assert _cargo_pin(cargo["dependencies"]["rff-filter"]) == "=0.9.9"
+    assert _cargo_pin(cargo["dependencies"]["rff-resample"]) == "=0.9.9"
+    assert _cargo_pin(cargo["dependencies"]["rff-io"]) == "=0.9.9"
+    assert 'version: "0.9.9"' in recipe
+
+
+def test_all_three_android_abis_are_built() -> None:
+    root = _pyproject(ROOT / "pyproject.toml")
+    android = root["tool"]["flet"]["android"]
+
+    assert android["target_arch"] == ["arm64-v8a", "armeabi-v7a", "x86_64"]
+    assert android["split_per_abi"] is True
+
+
+def test_license_texts_are_shipped_in_both_places() -> None:
+    for directory in (ROOT / "LICENSES", ROOT / "src" / "LICENSES"):
+        apache = directory / "Apache-2.0.txt"
+        notice = directory / "NOTICE-remade-ffmpeg.txt"
+        assert apache.is_file()
+        assert "Apache License" in apache.read_text(encoding="utf-8")
+        assert notice.is_file()
+        text = notice.read_text(encoding="utf-8")
+        assert "Remade FFmpeg" in text
+        assert "Apache License" in text

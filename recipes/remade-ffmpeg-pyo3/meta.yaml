@@ -1,0 +1,20 @@
+package:
+  name: remade-ffmpeg-pyo3
+  version: "0.9.9"
+
+# Mobile Forge's schema documents `source: {path: ...}` but `main` does not
+# implement it yet (verified 2026-12-08). CI serves this sdist from a local
+# HTTP server; replace with `source: {path: ../../native}` once the upstream
+# support lands.
+source:
+  url: "http://127.0.0.1:8765/remade-ffmpeg-pyo3-{version}.tar.gz"
+  strip: 1
+
+build:
+  number: 1
+  script_env:
+    _PYTHON_SYSCONFIGDATA_NAME: '{sysconfigdata_name}'
+
+about:
+  license: Apache-2.0
+  license_file: LICENSE

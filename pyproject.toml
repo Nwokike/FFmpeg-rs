@@ -1,0 +1,66 @@
+[project]
+name = "remade-ffmpeg"
+version = "0.1.0"
+description = "A Flet studio for the Remade With Rust FFmpeg engine"
+readme = "README.md"
+requires-python = ">=3.14"
+license = { text = "Apache-2.0" }
+dependencies = [
+  "flet==1.1.4",
+  "flet-ads==1.1.4",
+  "remade-ffmpeg-pyo3==0.9.9",
+]
+
+[tool.uv]
+package = false
+
+# Desktop/.venv: uv reads this and builds the PyO3 crate through maturin's PEP
+# 517 backend. `flet build` ignores it and installs the prebuilt Android wheel
+# from PIP_FIND_LINKS instead (the flet-x11 pattern in proot-distro).
+[tool.uv.sources]
+remade-ffmpeg-pyo3 = { path = "native" }
+
+[tool.flet]
+org = "ng.kiri"
+product = "Remade FFmpeg"
+company = "Kiri Research Labs"
+build_number = 1
+
+[tool.flet.app]
+path = "src"
+
+[tool.flet.boot_screen]
+name = "flet"
+
+[tool.flet.android]
+bundle_id = "ng.kiri.remadeffmpeg"
+target_arch = ["arm64-v8a", "armeabi-v7a", "x86_64"]
+split_per_abi = true
+legacy_packaging = true
+
+[dependency-groups]
+dev = [
+  "flet-cli==1.1.4",
+  "flet-desktop==1.1.4",
+  "pytest>=9.1.1",
+  "pytest-asyncio>=1.4.1",
+  "ruff>=0.17.1",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = ["-ra", "-q"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "UP", "B", "Q", "C4", "PERF", "ERA", "I", "T20", "DTZ", "RUF", "S", "TRY", "BLE", "EM", "A", "SIM", "RET", "RSE"]
+ignore = ["E501", "EM101", "EM102", "EM103", "TRY003", "BLE001", "S110", "SIM105", "TRY300", "TRY301"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+"scripts/check_elf_alignment.py" = ["T201"]
+"scripts/generate_third_party_sources.py" = ["T201", "S603"]

@@ -1,0 +1,23 @@
+[package]
+name = "remade-ffmpeg-pyo3"
+version = "0.9.9"
+edition = "2021"
+rust-version = "1.85"
+description = "PyO3 bindings for the Remade With Rust FFmpeg engine"
+license = "Apache-2.0"
+repository = "https://github.com/Nwokike/remade-ffmpeg"
+
+[lib]
+name = "remade_ffmpeg"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.30", features = ["extension-module"] }
+remade-ffmpeg = { version = "=0.9.9", default-features = false, features = ["h264-asm", "https"] }
+rff-filter = "=0.9.9"
+rff-resample = "=0.9.9"
+rff-io = { version = "=0.9.9", features = ["https"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

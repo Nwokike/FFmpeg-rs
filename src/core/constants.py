@@ -1,0 +1,49 @@
+"""Application identity and shared constants."""
+
+from __future__ import annotations
+
+import os
+import tempfile
+
+APP_NAME = "Remade FFmpeg"
+APP_VERSION = "0.1.0"
+APP_BUILD_NUMBER = 1
+ORG = "ng.kiri"
+COMPANY = "Kiri Research Labs"
+BUNDLE_ID = "ng.kiri.remadeffmpeg"
+
+ENGINE_DISTRIBUTION = "remade-ffmpeg-pyo3"
+ENGINE_VERSION = "0.9.9"
+ENGINE_UPSTREAM = "https://github.com/Remade-With-Rust/remade_ffmpeg_rs"
+GITHUB_REPO = "https://github.com/Nwokike/remade-ffmpeg"
+GITHUB_RELEASES = f"{GITHUB_REPO}/releases/latest"
+PLAY_STORE = "https://play.google.com/store/apps/details?id=ng.kiri.remadeffmpeg"
+CONTACT_EMAIL = "contact@nwokike.ng"
+
+DISCLAIMER = (
+    "Remade FFmpeg is an independent, unofficial Flet front-end. It is not "
+    "affiliated with, endorsed by, or sponsored by the FFmpeg project, Remade "
+    "FFmpeg, Remade With Rust, or Mata Network. FFmpeg is a trademark of "
+    "Fabrice Bellard."
+)
+
+PATENT_NOTICE = (
+    "Apache-2.0 includes a patent license from contributors for their "
+    "contributed code. It does not grant third-party codec patents. "
+    "H.264/AVC, H.265/HEVC, AAC and other codecs or containers may require "
+    "separate patent licenses for encoding, decoding, distribution or use in "
+    "some jurisdictions. Remade FFmpeg and this app do not grant those rights."
+)
+
+
+def cache_directory() -> str:
+    """Return a writable directory for engine self-test files.
+
+    Flet exposes these synchronously on Android and desktop; fall back to the
+    system temp directory only when neither is present.
+    """
+    for key in ("FLET_APP_STORAGE_CACHE", "FLET_APP_STORAGE_DATA"):
+        value = os.environ.get(key)
+        if value:
+            return value
+    return tempfile.gettempdir()

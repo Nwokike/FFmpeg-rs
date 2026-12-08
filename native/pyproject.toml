@@ -1,0 +1,20 @@
+[build-system]
+requires = ["maturin>=1.16,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "remade-ffmpeg-pyo3"
+version = "0.9.9"
+description = "PyO3 bindings for the Remade With Rust FFmpeg engine"
+readme = "README.md"
+requires-python = ">=3.14"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Nwokike" }]
+classifiers = [
+  "Programming Language :: Rust",
+  "Programming Language :: Python :: 3.14",
+  "License :: OSI Approved :: Apache Software License",
+]
+
+[tool.maturin]
+module-name = "remade_ffmpeg"

@@ -1,0 +1,10 @@
+{
+  "build_number": 1,
+  "version": "0.1.0",
+  "type": "update",
+  "title": "Remade FFmpeg 0.1.0",
+  "release_notes": "- PyO3 bindings for remade-ffmpeg 0.9.9, loaded in-process on Android and desktop\n- Engine verification screen: engine version, codec/container counts, and a WAV probe/transcode self-test\n- Mobile Forge recipe builds cp314 wheels for arm64-v8a, armeabi-v7a and x86_64\n- Full Flet studio follows after the phone verification passes",
+  "mandatory": false,
+  "github_url": "https://github.com/Nwokike/remade-ffmpeg/releases/latest",
+  "playstore_url": "https://play.google.com/store/apps/details?id=ng.kiri.remadeffmpeg"
+}

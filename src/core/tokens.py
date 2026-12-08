@@ -1,0 +1,38 @@
+"""House design tokens: spacing, radii, type and control sizes."""
+
+from __future__ import annotations
+
+SPACE_XXS = 2
+SPACE_XS = 4
+SPACE_SM = 8
+SPACE_MD = 12
+SPACE_LG = 16
+SPACE_XL = 24
+SPACE_XXL = 32
+
+RADIUS_XS = 4
+RADIUS_SM = 8
+RADIUS_MD = 12
+RADIUS_LG = 16
+RADIUS_PILL = 999
+
+FONT_XS = 11
+FONT_SM = 12
+FONT_MD = 14
+FONT_LG = 16
+FONT_XL = 20
+FONT_XXL = 26
+
+ICON_XS = 14
+ICON_SM = 16
+ICON_MD = 20
+ICON_LG = 24
+ICON_XL = 32
+ICON_XXL = 48
+
+CONTROL_SM = 36
+CONTROL_MD = 40
+CONTROL_LG = 44
+
+LOG_HEIGHT = 240
+DIALOG_HEIGHT = 520

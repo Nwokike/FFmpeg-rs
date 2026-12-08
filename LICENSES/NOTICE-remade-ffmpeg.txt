@@ -1,0 +1,11 @@
+Remade FFmpeg
+Copyright (c) 2026 Remade With Rust / Mata Network and contributors
+https://github.com/Remade-With-Rust/remade_ffmpeg_rs
+Licensed under the Apache License, Version 2.0.
+
+This application uses the Remade FFmpeg engine as a Rust library through PyO3.
+The engine is an independent clean-room reimplementation of FFmpeg and is not
+affiliated with the FFmpeg project. FFmpeg is a trademark of Fabrice Bellard.
+
+The Apache-2.0 license text is provided in Apache-2.0.txt. This notice is
+preserved in source and in the in-app open-source licenses screen.
