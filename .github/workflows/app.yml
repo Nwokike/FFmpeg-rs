@@ -122,6 +122,7 @@ jobs:
           name: ${{ matrix.wheel }}
           path: wheel
       - name: Build the desktop bundle
+        shell: bash
         env:
           PIP_FIND_LINKS: ${{ github.workspace }}/wheel
         run: |
