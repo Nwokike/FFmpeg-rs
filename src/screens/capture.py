@@ -163,6 +163,13 @@ def show_camera(controller) -> None:
         except Exception:
             pass
 
+    def camera_state(event) -> None:
+        error = getattr(event, "error_description", None)
+        if error:
+            set_status(str(error), error=True)
+
+    camera.on_state_change = camera_state
+
     async def _stop_preview() -> None:
         try:
             if recording["on"]:
@@ -451,7 +458,7 @@ def show_audio_recorder(controller) -> None:
                     status,
                     elapsed,
                     ft.Row(
-                        controls=[start_button, stop_button],
+                        controls=[start_button, pause_button, stop_button],
                         spacing=tokens.SPACE_SM,
                     ),
                 ],
