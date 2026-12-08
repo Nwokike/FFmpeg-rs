@@ -346,6 +346,13 @@ def _preview(controller, job) -> None:
                 ),
             ]
         )
+    actions.append(
+        ft.TextButton(
+            "Copy path",
+            icon=ft.Icons.COPY_ROUNDED,
+            on_click=lambda _event: page.run_task(controller.copy_text, job.output_path),
+        )
+    )
 
     def close_preview(_event=None) -> None:
         for item in cleanup:
