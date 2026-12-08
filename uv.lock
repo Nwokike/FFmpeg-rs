@@ -250,6 +250,19 @@ wheels = [
 ]
 
 [[package]]
+name = "flet-notifications"
+version = "1.1.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "flet" },
+    { name = "tzdata" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/42/27/ddbdcd765cc9468a43f4e4bd82c3fb2b4f46bc785f960b76186c96dac64e/flet_notifications-1.1.4.tar.gz", hash = "sha256:6e8dbc7dabd7b11942a31a088f6ab7e0219759a7fb77e72e3f9b4e81928b2fcf", size = 70289, upload-time = "2026-11-26T20:43:25.042Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d5/50/e8669e94085d6f94b72b2d4ad449e4a02ee2a0cca67362e34da0cab387d2/flet_notifications-1.1.4-py3-none-any.whl", hash = "sha256:89c5aa4f7059f75456021ca7a995950765e2e9959179a699ceeae6be2a930b51", size = 85859, upload-time = "2026-11-26T20:43:24.209Z" },
+]
+
+[[package]]
 name = "flet-platform-assets"
 version = "1.1.4"
 source = { registry = "https://pypi.org/simple" }
@@ -678,11 +691,12 @@ wheels = [
 
 [[package]]
 name = "remade-ffmpeg"
-version = "0.1.0"
+version = "2.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "flet" },
     { name = "flet-ads" },
+    { name = "flet-notifications" },
     { name = "remade-ffmpeg-pyo3" },
 ]
 
@@ -699,6 +713,7 @@ dev = [
 requires-dist = [
     { name = "flet", specifier = "==1.1.4" },
     { name = "flet-ads", specifier = "==1.1.4" },
+    { name = "flet-notifications", specifier = "==1.1.4" },
     { name = "remade-ffmpeg-pyo3", directory = "native" },
 ]
 

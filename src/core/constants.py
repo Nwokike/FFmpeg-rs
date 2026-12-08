@@ -18,6 +18,10 @@ ENGINE_UPSTREAM = "https://github.com/Remade-With-Rust/remade_ffmpeg_rs"
 GITHUB_REPO = "https://github.com/Nwokike/FFmpeg-rs"
 GITHUB_RELEASES = f"{GITHUB_REPO}/releases/latest"
 PLAY_STORE = "https://play.google.com/store/apps/details?id=ng.kiri.ffmpeg"
+CONTACT_EMAIL = "onyeka@kiri.ng"
+KIRI_APPS_URL = "https://kiri.ng/projects"
+PRIVACY_POLICY_URL = "https://kiri.ng/privacy"
+TERMS_OF_SERVICE_URL = "https://kiri.ng/terms"
 
 # The old FFmpeg AV app is retired; this app takes its identity and AdMob app.
 ADMOB_APP_ID = "ca-app-pub-5679949845754640~8554716742"

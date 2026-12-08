@@ -23,9 +23,16 @@ def test_app_version_and_build_are_consistent() -> None:
     native = _pyproject(ROOT / "native" / "pyproject.toml")
     feed = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))
 
+    constants = (ROOT / "src" / "core" / "constants.py").read_text(encoding="utf-8")
+    workflow = (ROOT / ".github" / "workflows" / "app.yml").read_text(encoding="utf-8")
+
     assert root["project"]["version"] == feed["version"] == "2.1.0"
     assert root["tool"]["flet"]["build_number"] == feed["build_number"] == 3
     assert native["project"]["version"] == "0.9.9"
+    assert 'APP_VERSION = "2.1.0"' in constants
+    assert "APP_BUILD_NUMBER = 3" in constants
+    assert 'APP_VERSION: "2.1.0"' in workflow
+    assert 'APP_BUILD: "3"' in workflow
 
 
 def test_engine_pin_is_exact_everywhere() -> None:

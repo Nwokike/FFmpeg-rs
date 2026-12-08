@@ -7,7 +7,7 @@ This application uses Remade FFmpeg under the Apache License 2.0.
 Complete source for this application, its PyO3 bindings, the Mobile Forge
 recipe and build scripts is available at:
 
-- Tree: https://github.com/Nwokike/FFmpeg-rs/tree/v2.1.0/
+- Repository: https://github.com/Nwokike/FFmpeg-rs
 - Releases: https://github.com/Nwokike/FFmpeg-rs/releases/latest
 
 ## Engine

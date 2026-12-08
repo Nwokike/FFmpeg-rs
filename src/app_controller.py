@@ -19,6 +19,7 @@ from services.command_parser import CommandPlan
 from services.engine_service import EngineService
 from services.job_queue import CancelToken, JobQueue
 from services.media_io import MediaIOService
+from services.notification_service import JobNotificationService
 
 logger = logging.getLogger("Controller")
 
@@ -32,7 +33,18 @@ class AppController:
         self.ads = AdService(page)
         self.jobs = JobQueue(self._run_job, self._jobs_changed)
         self._last_progress_render = 0.0
-        self._ad_jobs: set[str] = set()
+        self._notified_finished: set[str] = set()
+        self._wakelock_on = False
+        self.wakelock = ft.Wakelock()
+        if self.wakelock not in page.services:
+            page.services.append(self.wakelock)
+        self.url_launcher = ft.UrlLauncher()
+        if self.url_launcher not in page.services:
+            page.services.append(self.url_launcher)
+        self.notify = JobNotificationService(
+            page, cancel_active=self._cancel_running, open_queue=self._open_queue
+        )
+        self.notify.mount()
 
         saved = settings_store.load()
         self.state.theme_mode = saved.get("theme_mode", "system")
@@ -54,6 +66,7 @@ class AppController:
         except RuntimeError:
             page.run_task(self._start_jobs)
         page.run_task(self._prepare_ads)
+        page.run_task(self.notify.request_permission)
 
     async def _start_jobs(self) -> None:
         self.jobs.start()
@@ -61,6 +74,44 @@ class AppController:
     async def _prepare_ads(self) -> None:
         await self.ads.gather_consent()
         await self.ads.preload()
+        if self.page.controls:
+            self.render()
+
+    def _cancel_running(self) -> None:
+        for job in self.state.jobs:
+            if job.running and job.cancellable:
+                self.jobs.cancel(job.id)
+                break
+
+    def _open_queue(self) -> None:
+        self.select_tab(2)
+
+    async def launch_url(self, url: str) -> None:
+        try:
+            await self.url_launcher.launch_url(url)
+        except Exception:
+            self.show_snack(f"Could not open {url}")
+
+    async def _set_wakelock(self, on: bool) -> None:
+        if on == self._wakelock_on:
+            return
+        try:
+            if on:
+                await self.wakelock.enable()
+            else:
+                await self.wakelock.disable()
+            self._wakelock_on = on
+        except Exception:
+            logger.debug("wakelock change failed", exc_info=True)
+
+    async def on_lifecycle(self, event) -> None:
+        name = getattr(getattr(event, "state", None), "value", "")
+        running = [job for job in self.state.jobs if job.running]
+        if name in ("hide", "pause", "detach"):
+            await self._set_wakelock(False)
+        elif name in ("resume", "show") and running:
+            await self._set_wakelock(True)
+            await self.notify.update(running[0])
 
     # ── rendering ─────────────────────────────────────────────────────────
     def render(self) -> None:
@@ -164,10 +215,18 @@ class AppController:
 
     # ── jobs ──────────────────────────────────────────────────────────────
     def _jobs_changed(self) -> None:
-        for job in self.state.jobs:
-            if job.status == "completed" and job.id not in self._ad_jobs:
-                self._ad_jobs.add(job.id)
-                self.page.run_task(self.ads.show_interstitial)
+        running = [job for job in self.state.jobs if job.running]
+        if running:
+            if not self._wakelock_on:
+                self.page.run_task(self._set_wakelock, True)
+            self.page.run_task(self.notify.update, running[0], max(0, len(running) - 1))
+        else:
+            if self._wakelock_on:
+                self.page.run_task(self._set_wakelock, False)
+            for job in self.state.jobs:
+                if job.finished and job.id not in self._notified_finished:
+                    self._notified_finished.add(job.id)
+                    self.page.run_task(self.notify.finished, job)
         if not self.page.controls:
             return
         now = time.monotonic()
@@ -191,12 +250,16 @@ class AppController:
             report = self.engine.transcode(job.params["spec"])
         return {"warnings": list(report.warnings)}
 
+    async def _enqueue_after_ad(self, job: JobRecord) -> None:
+        await self.ads.show_interstitial()
+        await self.jobs.enqueue(job)
+
     def _enqueue(self, job: JobRecord) -> None:
         self.state.jobs.insert(0, job)
-        self.page.run_task(self.jobs.enqueue, job)
         self.state.active_view = "queue"
         self.state.active_tab = 2
         self.render()
+        self.page.run_task(self._enqueue_after_ad, job)
 
     def start_remux(
         self, input_path: str, output_path: str, format_name: str | None = None

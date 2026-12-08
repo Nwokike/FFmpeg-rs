@@ -12,9 +12,14 @@ from core.constants import (
     APP_BUILD_NUMBER,
     APP_NAME,
     APP_VERSION,
+    CONTACT_EMAIL,
     DISCLAIMER,
+    GITHUB_RELEASES,
     GITHUB_REPO,
-    PATENT_NOTICE,
+    KIRI_APPS_URL,
+    PLAY_STORE,
+    PRIVACY_POLICY_URL,
+    TERMS_OF_SERVICE_URL,
 )
 from core.storage_paths import cache_dir, data_dir
 from screens.license_view import show_licenses
@@ -127,7 +132,7 @@ def build_settings(controller) -> ft.Control:
                     on_click=lambda _e: page.run_task(controller.ads.show_privacy_options),
                 ),
             ),
-            section(page, "About and licenses"),
+            section(page, "About and support"),
             card(
                 page,
                 ft.Column(
@@ -138,23 +143,94 @@ def build_settings(controller) -> ft.Control:
                             weight=ft.FontWeight.BOLD,
                             color=theme.text(page),
                         ),
-                        ft.Text(
-                            f"Source: {GITHUB_REPO}",
-                            size=tokens.FONT_XS,
-                            color=theme.text_dim(page),
-                            selectable=True,
-                        ),
                         ft.Text(DISCLAIMER, size=tokens.FONT_XS, color=theme.text_dim(page)),
-                        ft.Text(PATENT_NOTICE, size=tokens.FONT_XS, color=theme.text_dim(page)),
+                        ft.ListTile(
+                            content_padding=0,
+                            leading=ft.Icon(ft.Icons.EMAIL_OUTLINED, color=theme.primary(page)),
+                            title=ft.Text("Contact developer", size=tokens.FONT_SM),
+                            subtitle=ft.Text(
+                                CONTACT_EMAIL, size=tokens.FONT_XS, color=theme.text_dim(page)
+                            ),
+                            trailing=ft.Icon(ft.Icons.OPEN_IN_NEW_ROUNDED),
+                            on_click=lambda _e: page.run_task(
+                                controller.launch_url,
+                                f"mailto:{CONTACT_EMAIL}?subject={APP_NAME}%20{APP_VERSION}",
+                            ),
+                        ),
+                        ft.ListTile(
+                            content_padding=0,
+                            leading=ft.Icon(
+                                ft.Icons.STAR_OUTLINE_ROUNDED, color=theme.primary(page)
+                            ),
+                            title=ft.Text("Rate the app", size=tokens.FONT_SM),
+                            subtitle=ft.Text(
+                                "Google Play or GitHub",
+                                size=tokens.FONT_XS,
+                                color=theme.text_dim(page),
+                            ),
+                            trailing=ft.Icon(ft.Icons.OPEN_IN_NEW_ROUNDED),
+                            on_click=lambda _e: page.run_task(
+                                controller.launch_url,
+                                PLAY_STORE
+                                if getattr(page.platform, "is_mobile", lambda: False)()
+                                else GITHUB_REPO,
+                            ),
+                        ),
+                        ft.ListTile(
+                            content_padding=0,
+                            leading=ft.Icon(ft.Icons.APPS_ROUNDED, color=theme.primary(page)),
+                            title=ft.Text("More apps from Kiri", size=tokens.FONT_SM),
+                            subtitle=ft.Text(
+                                "kiri.ng/projects",
+                                size=tokens.FONT_XS,
+                                color=theme.text_dim(page),
+                            ),
+                            trailing=ft.Icon(ft.Icons.OPEN_IN_NEW_ROUNDED),
+                            on_click=lambda _e: page.run_task(controller.launch_url, KIRI_APPS_URL),
+                        ),
+                        ft.ListTile(
+                            content_padding=0,
+                            leading=ft.Icon(ft.Icons.POLICY_OUTLINED, color=theme.primary(page)),
+                            title=ft.Text("Privacy Policy", size=tokens.FONT_SM),
+                            trailing=ft.Icon(ft.Icons.OPEN_IN_NEW_ROUNDED),
+                            on_click=lambda _e: page.run_task(
+                                controller.launch_url, PRIVACY_POLICY_URL
+                            ),
+                        ),
+                        ft.ListTile(
+                            content_padding=0,
+                            leading=ft.Icon(ft.Icons.GAVEL_ROUNDED, color=theme.primary(page)),
+                            title=ft.Text("Terms of Service", size=tokens.FONT_SM),
+                            trailing=ft.Icon(ft.Icons.OPEN_IN_NEW_ROUNDED),
+                            on_click=lambda _e: page.run_task(
+                                controller.launch_url, TERMS_OF_SERVICE_URL
+                            ),
+                        ),
+                        ft.ListTile(
+                            content_padding=0,
+                            leading=ft.Icon(ft.Icons.CODE_ROUNDED, color=theme.primary(page)),
+                            title=ft.Text("Source and releases", size=tokens.FONT_SM),
+                            subtitle=ft.Text(
+                                GITHUB_REPO,
+                                size=tokens.FONT_XS,
+                                color=theme.text_dim(page),
+                                selectable=True,
+                            ),
+                            trailing=ft.Icon(ft.Icons.OPEN_IN_NEW_ROUNDED),
+                            on_click=lambda _e: page.run_task(
+                                controller.launch_url, GITHUB_RELEASES
+                            ),
+                        ),
                         ft.FilledButton(
                             "Open-source licenses",
                             icon=ft.Icons.DESCRIPTION,
                             on_click=lambda _e: show_licenses(page),
                         ),
                     ],
-                    spacing=tokens.SPACE_SM,
+                    spacing=tokens.SPACE_XS,
                 ),
             ),
+            controller.ads.banner("settings"),
         ],
         spacing=tokens.SPACE_SM,
         scroll=ft.ScrollMode.AUTO,

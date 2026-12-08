@@ -41,7 +41,9 @@ def main(page: ft.Page) -> None:
     controller = AppController(page)
     page.on_platform_brightness_change = lambda _e: controller.render()
     page.on_resize = lambda _e: controller.render()
-    page.on_disconnect = lambda _e: page.run_task(controller.jobs.close)
+    page.on_app_lifecycle_state_change = lambda e: page.run_task(controller.on_lifecycle, e)
+    # Backgrounding must NOT cancel the job: the foreground service keeps the
+    # process alive and the notification carries progress/cancel.
     controller.render()
 
 

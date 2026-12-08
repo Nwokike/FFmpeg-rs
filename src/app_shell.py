@@ -283,12 +283,15 @@ def build_shell(controller) -> ft.Control:
             spacing=0,
         )
 
-    return ft.Column(
-        controls=[
-            _header(controller),
-            _engine_strip(controller),
-            body,
-        ],
-        spacing=0,
+    return ft.SafeArea(
+        content=ft.Column(
+            controls=[
+                _header(controller),
+                _engine_strip(controller),
+                body,
+            ],
+            spacing=0,
+            expand=True,
+        ),
         expand=True,
     )

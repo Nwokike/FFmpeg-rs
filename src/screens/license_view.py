@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import importlib.metadata as importlib_metadata
-import platform
-import sys
 from pathlib import Path
 
 import flet as ft
@@ -15,16 +13,14 @@ from core.constants import (
     APP_NAME,
     APP_VERSION,
     DISCLAIMER,
-    ENGINE_DISTRIBUTION,
     ENGINE_UPSTREAM,
-    ENGINE_VERSION,
     GITHUB_RELEASES,
     GITHUB_REPO,
     PATENT_NOTICE,
 )
 
 _LICENSES_DIR = Path(__file__).resolve().parent.parent / "LICENSES"
-_PY_DISTS = ("flet", "flet-ads", "remade-ffmpeg-pyo3")
+_PY_DISTS = ("flet", "flet-ads", "flet-notifications", "remade-ffmpeg-pyo3")
 
 
 def _dist(dist: str) -> tuple[str, str]:
@@ -88,7 +84,7 @@ def licenses_view(page: ft.Page) -> ft.Control:
             size=tokens.FONT_XS,
             color=theme.text_dim(page),
         ),
-        _link(page, f"{GITHUB_REPO}/tree/v{APP_VERSION}"),
+        _link(page, GITHUB_REPO),
         _link(page, GITHUB_RELEASES),
         ft.Divider(height=1, color=theme.border(page)),
         _section(page, "Patent notice"),
@@ -96,25 +92,6 @@ def licenses_view(page: ft.Page) -> ft.Control:
             PATENT_NOTICE,
             size=tokens.FONT_XS,
             color=theme.text_dim(page),
-        ),
-        ft.Divider(height=1, color=theme.border(page)),
-        _section(page, "Native extension"),
-        ft.ListTile(
-            dense=True,
-            content_padding=0,
-            title=ft.Text(
-                f"{ENGINE_DISTRIBUTION}",
-                size=tokens.FONT_SM,
-                weight=ft.FontWeight.BOLD,
-                color=theme.text(page),
-            ),
-            subtitle=ft.Text(
-                f"Version {_dist(ENGINE_DISTRIBUTION)[0] or ENGINE_VERSION} · "
-                f"cp{sys.version_info.major}{sys.version_info.minor} · "
-                f"{platform.machine()} · Apache-2.0",
-                size=tokens.FONT_XS,
-                color=theme.text_dim(page),
-            ),
         ),
         ft.Divider(height=1, color=theme.border(page)),
         _section(page, "Python dependencies"),

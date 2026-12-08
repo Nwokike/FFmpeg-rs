@@ -47,6 +47,38 @@ jobs:
           ruff format --check src tests scripts
       - name: Tests
         run: pytest -q
+      - name: Release identity consistency
+        run: |
+          python - <<'PY'
+          import json, os, re, tomllib
+
+          project = tomllib.load(open("pyproject.toml", "rb"))
+          version = project["project"]["version"]
+          build = str(project["tool"]["flet"]["build_number"])
+          feed = json.load(open("version.json", encoding="utf-8"))
+          constants = open("src/core/constants.py", encoding="utf-8").read()
+          app_version = re.search(r'APP_VERSION = "([^"]+)"', constants).group(1)
+          app_build = re.search(r"APP_BUILD_NUMBER = (\d+)", constants).group(1)
+          errors = []
+          if os.environ["APP_VERSION"] != version:
+              errors.append("workflow APP_VERSION != pyproject")
+          if os.environ["APP_BUILD"] != build:
+              errors.append("workflow APP_BUILD != pyproject build_number")
+          if app_version != version or app_build != build:
+              errors.append("constants APP_VERSION/APP_BUILD_NUMBER != pyproject")
+          if feed["version"] != version or str(feed["build_number"]) != build:
+              errors.append("version.json != pyproject")
+          if errors:
+              raise SystemExit("; ".join(errors))
+          print(f"versions synced: {version} (build {build})")
+          PY
+      - name: AdMob production IDs
+        run: |
+          if grep -rn "3940256099942544" pyproject.toml src; then
+            echo "Google test AdMob ID found"
+            exit 1
+          fi
+          grep -q "ca-app-pub-5679949845754640~8554716742" pyproject.toml
       - name: Rust format
         run: cargo fmt --manifest-path native/Cargo.toml -- --check
       - name: Rust clippy

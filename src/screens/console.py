@@ -146,6 +146,7 @@ def build_console(controller) -> ft.Control:
             pending_card,
             *cells,
             status,
+            controller.ads.banner("console"),
         ],
         spacing=tokens.SPACE_SM,
         scroll=ft.ScrollMode.AUTO,

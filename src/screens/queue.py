@@ -117,6 +117,7 @@ def build_queue(controller) -> ft.Control:
         ),
         section(page, "Serial engine jobs"),
         *[_job_card(controller, job) for job in jobs],
+        controller.ads.banner("queue"),
     ]
     return ft.Column(
         controls=controls,

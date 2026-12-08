@@ -139,7 +139,7 @@ def build() -> str:
         "Complete source for this application, its PyO3 bindings, the Mobile Forge",
         "recipe and build scripts is available at:",
         "",
-        f"- Tree: {GITHUB_REPO}/tree/v{APP_VERSION}/",
+        f"- Repository: {GITHUB_REPO}",
         f"- Releases: {GITHUB_RELEASES}",
         "",
         "## Engine",
