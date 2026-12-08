@@ -10,6 +10,10 @@ The engine is `remade-ffmpeg` 0.9.9, a clean-room Rust reimplementation of FFmpe
 The app talks to it in-process through PyO3; there is no subprocess and no CLI
 wrapper.
 
+Platforms: Android (`arm64-v8a`, `x86_64`), Windows and Linux desktop. Apple
+targets are excluded by project decision. The verification APK is the first
+artifact, not the scope.
+
 ## Status
 
 Verification build in progress. The first artifact is an APK that imports the

@@ -16,6 +16,8 @@ CI produces:
 
 - `remade-ffmpeg-wheels`: cp314 Android wheels for `arm64-v8a` and `x86_64`
 - `remade-ffmpeg-apk`: one APK per built ABI
+- `remade-ffmpeg-wheel-linux` / `remade-ffmpeg-wheel-windows`: desktop cp314 wheels
+- `remade-ffmpeg-desktop-linux` / `remade-ffmpeg-desktop-windows`: Flet desktop bundles
 - `remade-ffmpeg-sources`: generated `THIRD-PARTY-SOURCES.md`
 
 Every APK is checked for the `libremade_ffmpeg` extension and 16 KB ELF

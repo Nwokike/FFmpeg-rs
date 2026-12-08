@@ -24,6 +24,68 @@ uv sync --reinstall-package remade-ffmpeg-pyo3 --group dev
 `module-name = "remade_ffmpeg"`. A version-specific cp314 wheel is produced; no
 `abi3`.
 
+
+## Platforms
+
+The app is not Android-only.
+
+| Platform | Architecture | Package |
+|---|---|---|
+| Android | arm64-v8a, x86_64 | APK |
+| Windows | x86_64 | Flet desktop bundle |
+| Linux | x86_64 | Flet desktop bundle |
+| Apple (iOS/macOS) | — | excluded by project decision |
+
+The verification APK is the first artifact because it proves the Android wheel
+and the engine on a real device. Desktop is a first-class target and uses the
+same `native/` crate; only the wheel target changes.
+
+## Local UI loop (no Android build)
+
+Flet is the app framework; Flutter is the rendering client. `flutter run` on the
+generated shell does not include the Python runtime or site-packages. Use Flet:
+
+```sh
+uv sync                 # builds the Linux cp314 extension into .venv once
+uv run flet run         # desktop window, hot reload for Python edits
+```
+
+`.python-version` pins the local interpreter to 3.14. If `uv` picked 3.15, remove
+`.venv` and `uv sync` again. A Rust change needs:
+
+```sh
+uv sync --reinstall-package remade-ffmpeg-pyo3
+```
+
+The first native build is the slow part; after it, Python-only iteration is hot
+reload, no Gradle, no APK.
+
+`flet run --android` serves the app to the Flet mobile client over the network.
+The Python process and the native extension still run on the host, so it tests
+UI and Python logic on a phone, not the Android wheel or ABI. `flet build apk` is
+the only way to test the Android `.so`.
+
+## Wheels without PyPI
+
+The engine is not yours to publish. The binding wheel is your build artifact;
+it does not need PyPI.
+
+CI builds a cp314 Linux wheel and a cp314 Windows wheel, and the matching
+`flet build linux` / `flet build windows` bundles. Download the matching wheel
+from the workflow artifact (or a GitHub Release once attached) and install it
+into the venv:
+
+```sh
+uv pip install --python .venv/bin/python ./remade_ffmpeg_pyo3-0.9.9-*.whl
+uv run --no-sync flet run
+```
+
+`--no-sync` stops uv from replacing the installed wheel with a local build.
+On Windows use `.venv\Scripts\python.exe`.
+
+For Android, the same idea applies: the Mobile Forge wheels are downloaded by
+CI and passed through `PIP_FIND_LINKS`; they are not published to PyPI.
+
 ## Android wheel
 
 `flet build` does not read `[tool.uv.sources]`. It hands the literal

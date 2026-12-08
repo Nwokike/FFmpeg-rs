@@ -52,6 +52,88 @@ jobs:
       - name: Rust clippy
         run: cargo clippy --manifest-path native/Cargo.toml --lib -- -D warnings
 
+  desktop-wheel:
+    needs: [quality]
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: linux
+          - os: windows-latest
+            target: windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+      - name: Install maturin
+        run: python -m pip install "maturin>=1.16,<2.0"
+      - name: Build the desktop wheel
+        run: maturin build --release --manifest-path native/Cargo.toml --out dist -i python
+      - name: Show wheel
+        run: ls -lh dist
+      - name: Upload wheel
+        uses: actions/upload-artifact@v4
+        with:
+          name: remade-ffmpeg-wheel-${{ matrix.target }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  desktop-app:
+    needs: [desktop-wheel]
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: linux
+            wheel: remade-ffmpeg-wheel-linux
+          - os: windows-latest
+            target: windows
+            wheel: remade-ffmpeg-wheel-windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v10.0.1
+      - name: Install Linux desktop build dependencies
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-3-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            libasound2-dev ninja-build
+      - name: Download the desktop wheel
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.wheel }}
+          path: wheel
+      - name: Build the desktop bundle
+        env:
+          PIP_FIND_LINKS: ${{ github.workspace }}/wheel
+        run: |
+          uvx --from flet-cli==1.1.4 --with flet-desktop==1.1.4 \
+            flet build ${{ matrix.target }} --yes -v \
+            --build-version "$APP_VERSION" --build-number "$APP_BUILD"
+      - name: Upload the desktop bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: remade-ffmpeg-desktop-${{ matrix.target }}
+          path: build/${{ matrix.target }}
+          if-no-files-found: error
+
   android-wheel:
     needs: [quality]
     if: github.event_name != 'pull_request'
