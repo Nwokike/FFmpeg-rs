@@ -50,6 +50,10 @@ which belongs to the same bundle.
 - Codec/container/target lists are never written by hand. `Engine.codecs()`,
   `formats()`, `format_matrix()`, `readable_extensions()`, `targets()` and
   `targets_for_streams()` read the registries.
+- Convert/Remux/Trim/Filters consume the engine's `Plan`/`Target` output. A
+  target's `StreamPlan.action` decides whether a stream is copied, transcoded
+  or dropped; the UI surfaces the engine's notes instead of silently dropping
+  streams or failing on a container that cannot carry them.
 - Blocking calls (`probe*`, `transcode`, `self_test`, remux) run under
   `Python::detach`; Python progress callbacks re-enter with `Python::attach`.
 - `transcode::run` in 0.9.9 has no progress or cancel token. The binding exposes
@@ -62,8 +66,11 @@ which belongs to the same bundle.
 
 Remade 0.9.9 has no concat/join, target-size two-pass compression, loudness/EQ,
 capture, live recording, image-sequence extraction, subtitle burning or
-attachments. There are no screens for them. When the engine adds a capability,
-the corresponding UI is added; the app does not recreate it locally.
+attachments. There are no engine screens for them. The camera/microphone
+capture dialogs are input acquisition through Flet's Flutter extensions: they
+write a photo, video or WAV into the cache and then hand that file to the same
+probe/transcode pipeline. When the engine adds a capability, the corresponding
+UI is added; the app does not recreate an engine feature locally.
 
 ## Android packaging
 

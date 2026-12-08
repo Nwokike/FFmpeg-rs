@@ -1,6 +1,6 @@
 [project]
 name = "remade-ffmpeg"
-version = "2.1.0"
+version = "2.0.0"
 description = "A Flet studio for the Remade With Rust FFmpeg engine"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -8,7 +8,13 @@ license = { text = "Apache-2.0" }
 dependencies = [
   "flet==1.1.4",
   "flet-ads==1.1.4",
+  "flet-audio==1.1.4",
+  "flet-audio-recorder==1.1.4",
+  "flet-camera==1.1.4",
   "flet-notifications==1.1.4",
+  "flet-permission-handler==1.1.4",
+  "flet-video==1.1.4",
+  "httpx==0.29.0",
   "remade-ffmpeg-pyo3==0.9.9",
 ]
 
@@ -25,7 +31,8 @@ remade-ffmpeg-pyo3 = { path = "native" }
 org = "ng.kiri"
 product = "Remade FFmpeg"
 company = "Kiri Research Labs"
-build_number = 3
+build_number = 2
+desktop_flavor = "full"
 icon = "src/assets/icon.png"
 
 [tool.flet.app]
@@ -56,6 +63,8 @@ res_dir = "android_res"
 "android.permission.POST_NOTIFICATIONS" = true
 "android.permission.FOREGROUND_SERVICE" = true
 "android.permission.FOREGROUND_SERVICE_SPECIAL_USE" = true
+"android.permission.CAMERA" = true
+"android.permission.RECORD_AUDIO" = true
 
 [tool.flet.android.service."com.dexterous.flutterlocalnotifications.ForegroundService"]
 exported = false

@@ -7,6 +7,7 @@ from pathlib import Path
 import flet as ft
 
 from components.ui import card, empty, field, section
+from core import targets as target_helpers
 from core import theme, tokens
 
 try:
@@ -53,12 +54,46 @@ def build_filters(controller) -> ft.Control:
         return empty(
             page, "Engine unavailable", st.engine_error or "remade_ffmpeg is not installed."
         )
-    muxers = [fmt for fmt in controller.engine.formats() if fmt.can_mux]
-    current = st.draft.get("filter_container") or st.probe.format_name
-    if current not in {fmt.name for fmt in muxers}:
-        current = muxers[0].name
-    fmt = next(item for item in muxers if item.name == current)
-    ext = fmt.extensions[0] if fmt.extensions else "mkv"
+    targets = [
+        target
+        for target in target_helpers.target_list(controller)
+        if target_helpers.carries_all(target)
+    ]
+    if not targets:
+        return empty(
+            page,
+            "No filter target",
+            "Every container the engine reports would drop a stream from this file.",
+        )
+    default = target_helpers.default_target(controller, targets)
+    default_index = targets.index(default) if default in targets else 0
+    stored = st.draft.get("filter_target_index")
+    try:
+        current_index = int(stored)
+    except TypeError, ValueError:
+        current_index = default_index
+    if not 0 <= current_index < len(targets):
+        current_index = default_index
+    selected = {"index": current_index}
+
+    def selected_target():
+        return targets[selected["index"]]
+
+    container = ft.Dropdown(
+        label="Target",
+        value=str(current_index),
+        options=[
+            ft.DropdownOption(
+                key=str(index),
+                text=f"{item.format} · {item.fidelity} · {item.kind}",
+            )
+            for index, item in enumerate(targets)
+        ],
+        on_select=lambda event: (
+            selected.__setitem__("index", int(event.control.value)),
+            st.draft.__setitem__("filter_target_index", event.control.value),
+        ),
+    )
     video_preset = ft.Dropdown(
         label="Video preset",
         value="none",
@@ -89,6 +124,19 @@ def build_filters(controller) -> ft.Control:
             if c.can_encode and str(c.media_type) == "audio"
         ],
     )
+
+    def choose_target(event) -> None:
+        selected["index"] = int(event.control.value)
+        st.draft["filter_target_index"] = event.control.value
+        target = selected_target()
+        for media, dropdown in (("video", video_codec), ("audio", audio_codec)):
+            codec = target_helpers.codec_from_args(target, media)
+            available = {option.key for option in dropdown.options}
+            if codec in available:
+                dropdown.value = codec
+        page.update()
+
+    container.on_select = choose_target
     status = ft.Text("", size=tokens.FONT_SM, color=theme.text_dim(page))
     video_map = dict(_VIDEO_PRESETS)
     audio_map = dict(_AUDIO_PRESETS)
@@ -106,13 +154,41 @@ def build_filters(controller) -> ft.Control:
                 if part
             )
             controller.engine.filter_validate(video_chain or None, audio_chain or None)
-            output = controller.output_for(f"{Path(st.media_path).stem}-filtered", ext)
+            details = []
+            video_stream = next(
+                (
+                    stream
+                    for stream in st.streams
+                    if str(getattr(stream, "media_type", "")) == "video"
+                ),
+                None,
+            )
+            if video_chain and video_stream is not None:
+                dims = rf.FilterChain(video_chain).output_dims(
+                    int(getattr(video_stream, "width", 0) or 0),
+                    int(getattr(video_stream, "height", 0) or 0),
+                )
+                if dims[0] and dims[1]:
+                    details.append(f"{dims[0]}x{dims[1]}")
+            if audio_chain:
+                rate = rf.AudioFilterChain(audio_chain).resample_target()
+                if rate:
+                    details.append(f"{rate} Hz")
+            target = selected_target()
+            subtitle_codec = target_helpers.codec_from_args(target, "subtitle")
+            if subtitle_codec in (None, "copy"):
+                subtitle_codec = None
+            output = controller.output_for(
+                f"{Path(st.media_path).stem}-filtered",
+                target_helpers.target_extension(target),
+            )
             spec = rf.TranscodeSpec(
                 [rf.InputSpec(st.media_path)],
                 [
                     rf.OutputSpec(
                         str(output),
-                        format=current,
+                        format=target.format,
+                        subtitle_codec=subtitle_codec,
                         video_codec=rf.StreamCodec(rf.CodecId(video_codec.value), {})
                         if video_chain
                         else None,
@@ -126,7 +202,8 @@ def build_filters(controller) -> ft.Control:
                 ],
             )
             controller.start_transcode(spec, st.media_path, str(output))
-            status.value = f"Queued {output.name}"
+            suffix = f" · {' · '.join(details)}" if details else ""
+            status.value = f"Queued {output.name}{suffix}"
             status.color = theme.ok(page)
             page.update()
         except Exception as exc:
@@ -151,6 +228,7 @@ def build_filters(controller) -> ft.Control:
                             "Video chain",
                             "Only rff-filter's implemented filters are offered.",
                         ),
+                        container,
                         video_preset,
                         video_custom,
                         video_codec,

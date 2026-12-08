@@ -30,11 +30,25 @@ class JobRecord:
 
     @property
     def finished(self) -> bool:
-        return self.status in ("completed", "failed", "cancelled")
+        return self.status in ("completed", "failed", "cancelled", "interrupted")
 
     @property
     def cancellable(self) -> bool:
         return self.status in ("pending", "running") and self.op == "remux"
+
+
+@dataclass
+class ConsoleCell:
+    """One editable command cell in the console notebook."""
+
+    id: str
+    source: str = ""
+    job_id: str | None = None
+    plan_summary: str = ""
+    error: str = ""
+    output: list[str] = field(default_factory=list)
+    output_cleared: bool = False
+    created_at: float = field(default_factory=time)
 
 
 @dataclass
@@ -50,7 +64,10 @@ class AppState:
     targets: object | None = None
     selected_target: str | None = None
     draft: dict = field(default_factory=dict)
-    console_cells: list = field(default_factory=list)
+    console_cells: list[ConsoleCell] = field(default_factory=list)
+    console_history: list[str] = field(default_factory=list)
+    console_active_id: str | None = None
+    console_editing: bool = False
     pending_plan: object | None = None
     jobs: list[JobRecord] = field(default_factory=list)
     selected_job_id: str | None = None
@@ -61,3 +78,5 @@ class AppState:
     engine_version: str = "not loaded"
     codec_count: int = 0
     format_count: int = 0
+    update_available: bool = False
+    update_data: dict | None = None

@@ -28,6 +28,13 @@ def data_dir() -> Path:
     )
 
 
+def temp_dir() -> Path:
+    return _env_dir(
+        "FLET_APP_STORAGE_TEMP",
+        Path(tempfile.gettempdir()) / "remade-ffmpeg-temp",
+    )
+
+
 def output_path(name: str) -> Path:
     path = cache_dir() / "outputs" / name
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -1,4 +1,4 @@
-# Third-Party Sources — Remade FFmpeg v2.1.0 (Build 3)
+# Third-Party Sources — Remade FFmpeg v2.0.0 (Build 2)
 
 This application uses Remade FFmpeg under the Apache License 2.0.
 
@@ -27,10 +27,16 @@ recipe and build scripts is available at:
 
 | Package | Requirement | Installed | License |
 |---|---|---|---|
-| flet | flet==1.1.4 | - | See package metadata |
-| flet-ads | flet-ads==1.1.4 | - | See package metadata |
-| flet-notifications | flet-notifications==1.1.4 | - | See package metadata |
-| remade-ffmpeg-pyo3 | remade-ffmpeg-pyo3==0.9.9 | - | See package metadata |
+| flet | flet==1.1.4 | 1.1.4 | Apache-2.0 |
+| flet-ads | flet-ads==1.1.4 | 1.1.4 | Apache-2.0 |
+| flet-audio | flet-audio==1.1.4 | 1.1.4 | Apache-2.0 |
+| flet-audio-recorder | flet-audio-recorder==1.1.4 | 1.1.4 | Apache-2.0 |
+| flet-camera | flet-camera==1.1.4 | 1.1.4 | Apache-2.0 |
+| flet-notifications | flet-notifications==1.1.4 | 1.1.4 | Apache-2.0 |
+| flet-permission-handler | flet-permission-handler==1.1.4 | 1.1.4 | Apache-2.0 |
+| flet-video | flet-video==1.1.4 | 1.1.4 | Apache-2.0 |
+| httpx | httpx==0.29.0 | 0.29.0 | BSD-3-Clause |
+| remade-ffmpeg-pyo3 | remade-ffmpeg-pyo3==0.9.9 | 0.9.9 | Apache-2.0 |
 
 ## Rust dependencies
 

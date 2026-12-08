@@ -36,7 +36,8 @@ _NO_ARG = {
 _ACCEPTED = (
     "-i, -c, -c:v, -vcodec, -c:a, -acodec, -c:s, -map, -vn, -an, -sn, -dn, "
     "-ss, -t, -to, -r, -frames:v, -s, -pix_fmt, -vf, -af, -filter_complex, "
-    "-metadata, -movflags, -map_chapters, -f, -y"
+    "-metadata, -movflags, -map_chapters, -f, -y, -n, -ar, -ac, -b:v, -b:a, "
+    "-sample_fmt"
 )
 
 
@@ -131,6 +132,7 @@ class CommandPlan:
     max_video_frames: int | None = None
     audio_rate: int | None = None
     audio_channels: int | None = None
+    audio_sample_format: str | None = None
     pixel_format: str | None = None
     metadata: dict[str, str] = field(default_factory=dict)
     format_options: dict[str, str] = field(default_factory=dict)
@@ -165,7 +167,11 @@ class CommandPlan:
             else None
         )
         audio = (
-            rf.StreamCodec(rf.CodecId(self.audio_codec), self.audio_options)
+            rf.StreamCodec(
+                rf.CodecId(self.audio_codec),
+                self.audio_options,
+                self.audio_sample_format,
+            )
             if self.audio_codec and self.audio_codec != "copy"
             else None
         )
@@ -221,6 +227,7 @@ def parse_command(command: str, *, engine=None) -> CommandPlan:
     max_video_frames = None
     audio_rate = None
     audio_channels = None
+    audio_sample_format = None
     pixel_format = None
     metadata: dict[str, str] = {}
     format_options: dict[str, str] = {}
@@ -305,6 +312,11 @@ def parse_command(command: str, *, engine=None) -> CommandPlan:
             index += 1
             continue
         if name == "-filter_complex":
+            if rf is not None:
+                try:
+                    rf.FilterComplex(value)
+                except Exception as exc:
+                    raise CommandError(f"-filter_complex: {exc}") from exc
             filter_complex = value
             index += 1
             continue
@@ -354,6 +366,10 @@ def parse_command(command: str, *, engine=None) -> CommandPlan:
                 audio_channels = int(value)
             except ValueError as exc:
                 raise CommandError("-ac expects 1 or 2 channels") from exc
+            index += 1
+            continue
+        if name == "-sample_fmt":
+            audio_sample_format = value
             index += 1
             continue
         if name == "-f":
@@ -427,6 +443,7 @@ def parse_command(command: str, *, engine=None) -> CommandPlan:
         max_video_frames=max_video_frames,
         audio_rate=audio_rate,
         audio_channels=audio_channels,
+        audio_sample_format=audio_sample_format,
         pixel_format=pixel_format,
         metadata=metadata,
         format_options=format_options,

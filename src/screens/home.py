@@ -20,8 +20,15 @@ _TOOLS = (
     ("targets", "Targets", "Every output this file can become", ft.Icons.ALT_ROUTE),
     ("catalog", "Catalog", "Codecs and containers", ft.Icons.LIBRARY_BOOKS_OUTLINED),
     ("console", "Console", "FFmpeg command cells", ft.Icons.TERMINAL_ROUNDED),
+    ("capture", "Capture", "Camera or microphone", ft.Icons.VIDEOCAM),
 )
 _MEDIA_TOOLS = {"convert", "remux", "trim", "filters", "inspector", "targets"}
+
+
+def _open_capture(controller) -> None:
+    from screens.capture import show_capture_chooser
+
+    show_capture_chooser(controller)
 
 
 def _tile(controller, key: str, name: str, desc: str, icon: str) -> ft.Control:
@@ -30,7 +37,9 @@ def _tile(controller, key: str, name: str, desc: str, icon: str) -> ft.Control:
     color = theme.primary(page) if enabled else theme.text_dim(page)
 
     def open_tool(_e=None) -> None:
-        if key in _MEDIA_TOOLS and not controller.state.media_path:
+        if key == "capture":
+            _open_capture(controller)
+        elif key in _MEDIA_TOOLS and not controller.state.media_path:
             page.run_task(controller.pick_media, key)
         else:
             controller.navigate(key)
@@ -57,7 +66,7 @@ def _tile(controller, key: str, name: str, desc: str, icon: str) -> ft.Control:
             tight=True,
         ),
         padding=tokens.SPACE_MD,
-        width=166,
+        col={"xs": 6, "sm": 4, "md": 3},
         bgcolor=theme.surface(page),
         border=ft.Border.all(1, theme.border(page)),
         border_radius=tokens.RADIUS_LG,
@@ -143,17 +152,29 @@ def _hero(controller) -> ft.Control:
                     text_align=ft.TextAlign.CENTER,
                 ),
                 ft.Text(
-                    "The Remade engine runs in-process. Pick a file and every action "
-                    "below is drawn from what this build can actually do.",
+                    "Inspect, convert, remux, trim and filter video, audio and images on-device.",
                     size=tokens.FONT_SM,
                     color=theme.text_dim(page),
                     text_align=ft.TextAlign.CENTER,
                 ),
-                ft.FilledButton(
-                    "Choose media",
-                    icon=ft.Icons.FOLDER_OPEN,
-                    height=tokens.CONTROL_LG,
-                    on_click=lambda _e: page.run_task(controller.pick_media, "inspector"),
+                ft.Row(
+                    controls=[
+                        ft.FilledButton(
+                            "Choose media",
+                            icon=ft.Icons.FOLDER_OPEN,
+                            height=tokens.CONTROL_LG,
+                            on_click=lambda _e: page.run_task(controller.pick_media, "inspector"),
+                        ),
+                        ft.OutlinedButton(
+                            "Capture",
+                            icon=ft.Icons.VIDEOCAM,
+                            height=tokens.CONTROL_LG,
+                            on_click=lambda _e: _open_capture(controller),
+                        ),
+                    ],
+                    spacing=tokens.SPACE_SM,
+                    wrap=True,
+                    alignment=ft.MainAxisAlignment.CENTER,
                 ),
             ],
             spacing=tokens.SPACE_SM,
@@ -200,10 +221,9 @@ def build_home(controller) -> ft.Control:
     controls: list[ft.Control] = [
         _hero(controller),
         *([_media_card(controller)] if st.media_path else []),
-        section(page, "Studio", "Only operations this engine exposes"),
-        ft.Row(
+        section(page, "Studio"),
+        ft.ResponsiveRow(
             controls=[_tile(controller, key, name, desc, icon) for key, name, desc, icon in _TOOLS],
-            wrap=True,
             spacing=tokens.SPACE_SM,
             run_spacing=tokens.SPACE_SM,
         ),

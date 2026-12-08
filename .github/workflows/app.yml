@@ -14,8 +14,8 @@ env:
   PYTHONUTF8: "1"
   FLET_CLI_NO_RICH_OUTPUT: "1"
   UV_PYTHON: "3.14"
-  APP_VERSION: "2.1.0"
-  APP_BUILD: "3"
+  APP_VERSION: "2.0.0"
+  APP_BUILD: "2"
   # Mobile Forge main, pinned. Bump deliberately.
   MOBILE_FORGE_REF: "771eb5833d340d13b437b9df1cfcf742fd1c507b"
 
@@ -39,8 +39,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install \
-            "flet==1.1.4" "flet-ads==1.1.4" "flet-notifications==1.1.4" \
-            "pytest>=9.1.1" "pytest-asyncio>=1.4.1" "ruff>=0.17.1"
+            "flet==1.1.4" "flet-ads==1.1.4" "flet-audio==1.1.4" \
+            "flet-audio-recorder==1.1.4" "flet-camera==1.1.4" \
+            "flet-notifications==1.1.4" "flet-permission-handler==1.1.4" \
+            "flet-video==1.1.4" "pytest>=9.1.1" "pytest-asyncio>=1.4.1" \
+            "ruff>=0.17.1"
       - name: Ruff
         run: |
           ruff check src tests scripts
@@ -146,7 +149,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libgtk-3-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            libgtk-3-dev libmpv-dev libmpv2 \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
+            gstreamer1.0-plugins-ugly gstreamer1.0-libav \
             libasound2-dev ninja-build
       - name: Download the desktop wheel
         uses: actions/download-artifact@v4

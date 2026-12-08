@@ -69,6 +69,30 @@ class JobNotificationService:
         except Exception as exc:
             logger.debug("notification permission failed: %s", exc)
 
+    async def is_enabled(self) -> bool:
+        if self._svc is None:
+            return False
+        try:
+            return bool(await self._svc.are_notifications_enabled())
+        except Exception:
+            return False
+
+    async def open_settings(self) -> None:
+        if self._svc is None:
+            return
+        try:
+            await self._svc.open_settings()
+        except Exception as exc:
+            logger.debug("notification settings failed: %s", exc)
+
+    async def ensure_enabled(self) -> None:
+        if await self.is_enabled():
+            await self.open_settings()
+            return
+        await self.request_permission()
+        if not await self.is_enabled():
+            await self.open_settings()
+
     def _options(self, progress=None):
         ftn = self._ftn
         return ftn.AndroidOptions(
@@ -97,11 +121,11 @@ class JobNotificationService:
         )
         return actions
 
-    async def update(self, job, queued: int = 0) -> None:
+    async def update(self, job, queued: int = 0, *, force: bool = False) -> None:
         if self._svc is None or not _android(self.page):
             return
         now = time.monotonic()
-        if self._fg and now - self._last_at < MIN_INTERVAL:
+        if not force and self._fg and now - self._last_at < MIN_INTERVAL:
             return
         self._last_at = now
         name = Path(job.input_path).name or "media"
@@ -183,7 +207,6 @@ class JobNotificationService:
             self._cancel_active()
         except Exception as exc:
             logger.warning("cancel from notification failed: %s", exc)
-        await self.update(self._current_or_dummy(), force=True)
 
     async def _exit_app(self) -> None:
         try:
@@ -191,11 +214,3 @@ class JobNotificationService:
             await self.stop()
         finally:
             self.page.window.close()
-
-    def _current_or_dummy(self):
-        class _Dummy:
-            op = "remux"
-            progress = None
-            input_path = ""
-
-        return _Dummy()

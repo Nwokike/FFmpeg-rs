@@ -89,6 +89,18 @@ class FakeController:
     def cycle_theme(self) -> None:
         return None
 
+    def set_theme_mode(self, _mode: str) -> None:
+        return None
+
+    def open_help(self) -> None:
+        return None
+
+    def open_update_dialog(self) -> None:
+        return None
+
+    def clear_cache(self) -> None:
+        return None
+
     def output_for(self, _stem: str, suffix: str) -> Path:
         return Path("/tmp") / f"out.{suffix}"  # noqa: S108
 

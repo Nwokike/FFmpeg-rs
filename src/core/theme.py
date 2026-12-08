@@ -111,7 +111,8 @@ def build_theme() -> tuple[ft.Theme, ft.Theme]:
         primary_c: str,
         surface_c: str,
         on_surface_c: str,
-        variant_c: str,
+        muted_c: str,
+        outline_c: str,
         error_c: str,
         container_c: str,
     ) -> ft.ColorScheme:
@@ -125,10 +126,12 @@ def build_theme() -> tuple[ft.Theme, ft.Theme]:
             surface=surface_c,
             on_surface=on_surface_c,
             surface_container=KIRI_LIGHT_2 if surface_c == WHITE else SURFACE_CARD_DARK,
-            on_surface_variant=variant_c,
+            # on_surface_variant is the default icon/label ink in Material 3.
+            # It must be readable muted text, not the border color.
+            on_surface_variant=muted_c,
             error=error_c,
             on_error=WHITE,
-            outline=variant_c,
+            outline=outline_c,
         )
 
     light = ft.Theme(
@@ -137,6 +140,7 @@ def build_theme() -> tuple[ft.Theme, ft.Theme]:
             PRIMARY,
             WHITE,
             "#111827",
+            TEXT_MUTED_LIGHT,
             BORDER_LIGHT,
             DANGER_RED,
             PRIMARY_CONTAINER_LIGHT,
@@ -152,6 +156,7 @@ def build_theme() -> tuple[ft.Theme, ft.Theme]:
             "#7BC477",
             KIRI_DARK_2,
             "#F3F4F6",
+            TEXT_MUTED_DARK,
             BORDER_DARK,
             "#FFB4AB",
             PRIMARY_CONTAINER_DARK,

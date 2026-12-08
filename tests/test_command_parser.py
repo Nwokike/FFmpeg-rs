@@ -30,6 +30,20 @@ def test_parse_maps_engine_fields(tmp_path) -> None:
     assert plan.overwrite is True
 
 
+def test_audio_surface_flags_map_to_the_engine(tmp_path) -> None:
+    source = tmp_path / "in.wav"
+    source.write_bytes(b"RIFF")
+    plan = parse_command(
+        f"ffmpeg -i {source} -c:a pcm -ar 44100 -ac 1 "
+        f"-sample_fmt s16 -b:a 96k -y {tmp_path / 'out.wav'}"
+    )
+    assert plan.audio_codec == "pcm"
+    assert plan.audio_rate == 44100
+    assert plan.audio_channels == 1
+    assert plan.audio_sample_format == "s16"
+    assert plan.audio_options == {"b": "96k"}
+
+
 def test_unknown_flag_is_refused(tmp_path) -> None:
     source = tmp_path / "in.wav"
     source.write_bytes(b"RIFF")

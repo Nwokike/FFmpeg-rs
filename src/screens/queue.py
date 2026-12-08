@@ -22,7 +22,13 @@ def _job_card(controller, job) -> ft.Control:
                     color=theme.primary(page),
                 ),
                 ft.Container(expand=True),
-                ft.Text(job.status, size=tokens.FONT_XS, color=theme.text_dim(page)),
+                ft.Text(
+                    job.status,
+                    size=tokens.FONT_XS,
+                    color=theme.warn(page)
+                    if job.status in ("failed", "interrupted")
+                    else theme.text_dim(page),
+                ),
             ]
         ),
         ft.Text(
@@ -51,7 +57,7 @@ def _job_card(controller, job) -> ft.Control:
                     color=theme.text_dim(page),
                 )
             )
-    if job.status == "failed" and job.error:
+    if job.finished and job.error:
         controls.append(
             ft.Text(job.error, size=tokens.FONT_XS, color=theme.warn(page), selectable=True)
         )
@@ -71,6 +77,11 @@ def _job_card(controller, job) -> ft.Control:
                         on_click=lambda _e: page.run_task(controller.save_job, job),
                     ),
                     ft.TextButton(
+                        "Preview",
+                        icon=ft.Icons.VISIBILITY_OUTLINED,
+                        on_click=lambda _e: _preview(controller, job),
+                    ),
+                    ft.TextButton(
                         "Share",
                         icon=ft.Icons.SHARE_ROUNDED,
                         on_click=lambda _e: page.run_task(controller.share_job, job),
@@ -88,6 +99,270 @@ def _job_card(controller, job) -> ft.Control:
             )
         )
     return card(page, ft.Column(controls=controls, spacing=tokens.SPACE_XS))
+
+
+_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff"}
+_VIDEO_SUFFIXES = {
+    ".mp4",
+    ".m4v",
+    ".mov",
+    ".mkv",
+    ".webm",
+    ".avi",
+    ".ts",
+    ".m2ts",
+    ".flv",
+    ".ogv",
+}
+_AUDIO_SUFFIXES = {
+    ".mp3",
+    ".m4a",
+    ".aac",
+    ".wav",
+    ".flac",
+    ".ogg",
+    ".opus",
+    ".oga",
+    ".aif",
+    ".aiff",
+}
+
+
+def _fact(page: ft.Page, label: str, value: str) -> ft.Control:
+    return ft.Row(
+        controls=[
+            ft.Text(label, size=tokens.FONT_XS, color=theme.text_dim(page), width=90),
+            ft.Text(value, size=tokens.FONT_XS, color=theme.text(page), expand=True),
+        ],
+        spacing=tokens.SPACE_SM,
+    )
+
+
+def _video_supported(page: ft.Page) -> bool:
+    """flet-video's Linux desktop client is the full flavor with libmpv."""
+    try:
+        return page.web or page.platform != ft.PagePlatform.LINUX
+    except Exception:
+        return True
+
+
+def _preview(controller, job) -> None:
+    page = controller.page
+    path = Path(job.output_path)
+    suffix = path.suffix.lower()
+    controls: list[ft.Control] = []
+    cleanup: list = []
+
+    if not path.exists():
+        controls.append(
+            ft.Text(
+                "The output file is no longer in the app cache.",
+                size=tokens.FONT_XS,
+                color=theme.warn(page),
+            )
+        )
+    elif suffix in _IMAGE_SUFFIXES:
+        controls.append(
+            ft.Container(
+                content=ft.InteractiveViewer(
+                    content=ft.Image(
+                        src=str(path),
+                        fit=ft.BoxFit.CONTAIN,
+                        height=280,
+                    ),
+                    min_scale=0.5,
+                    max_scale=6,
+                    pan_enabled=True,
+                    scale_enabled=True,
+                ),
+                border_radius=tokens.RADIUS_MD,
+                clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+            )
+        )
+    elif suffix in _VIDEO_SUFFIXES and _video_supported(page):
+        try:
+            from flet_video import Video, VideoMedia
+        except ImportError:
+            controls.append(_preview_fallback(page))
+        else:
+            controls.append(
+                ft.Container(
+                    content=Video(
+                        playlist=[VideoMedia(str(path))],
+                        autoplay=False,
+                        fit=ft.BoxFit.CONTAIN,
+                    ),
+                    height=280,
+                    border_radius=tokens.RADIUS_MD,
+                    clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+                    bgcolor=theme.BLACK,
+                )
+            )
+    elif suffix in _AUDIO_SUFFIXES:
+        try:
+            from flet_audio import Audio
+        except ImportError:
+            controls.append(_preview_fallback(page))
+        else:
+            audio = Audio(src=str(path), autoplay=False)
+            if audio not in page.services:
+                page.services.append(audio)
+            audio_status = ft.Text(
+                "Ready to play",
+                size=tokens.FONT_XS,
+                color=theme.text_dim(page),
+            )
+
+            def play_audio(_event=None) -> None:
+                audio_status.value = "Playing…"
+                page.update()
+                page.run_task(audio.play)
+
+            def pause_audio(_event=None) -> None:
+                audio_status.value = "Paused"
+                page.update()
+                page.run_task(audio.pause)
+
+            async def stop_audio_task() -> None:
+                try:
+                    await audio.pause()
+                    await audio.seek(0)
+                except Exception:
+                    pass
+
+            def stop_audio(_event=None) -> None:
+                audio_status.value = "Stopped"
+                page.update()
+                page.run_task(stop_audio_task)
+
+            async def release_audio() -> None:
+                try:
+                    await audio.release()
+                except Exception:
+                    pass
+                try:
+                    page.services.remove(audio)
+                except ValueError:
+                    pass
+
+            cleanup.append(lambda: page.run_task(release_audio))
+            controls.append(
+                card(
+                    page,
+                    ft.Column(
+                        controls=[
+                            ft.Row(
+                                controls=[
+                                    ft.Icon(
+                                        ft.Icons.AUDIOTRACK_ROUNDED,
+                                        color=theme.primary(page),
+                                    ),
+                                    ft.Column(
+                                        controls=[
+                                            ft.Text(
+                                                path.name,
+                                                size=tokens.FONT_SM,
+                                                color=theme.text(page),
+                                                weight=ft.FontWeight.W_600,
+                                            ),
+                                            audio_status,
+                                        ],
+                                        spacing=0,
+                                        expand=True,
+                                    ),
+                                ],
+                                spacing=tokens.SPACE_SM,
+                            ),
+                            ft.Row(
+                                controls=[
+                                    ft.FilledButton(
+                                        "Play",
+                                        icon=ft.Icons.PLAY_ARROW_ROUNDED,
+                                        on_click=play_audio,
+                                    ),
+                                    ft.OutlinedButton(
+                                        "Pause",
+                                        icon=ft.Icons.PAUSE_ROUNDED,
+                                        on_click=pause_audio,
+                                    ),
+                                    ft.TextButton(
+                                        "Stop",
+                                        icon=ft.Icons.STOP_ROUNDED,
+                                        on_click=stop_audio,
+                                    ),
+                                ],
+                                spacing=tokens.SPACE_SM,
+                                wrap=True,
+                            ),
+                        ],
+                        spacing=tokens.SPACE_SM,
+                    ),
+                    padding=tokens.SPACE_MD,
+                )
+            )
+    else:
+        controls.append(_preview_fallback(page))
+
+    controls.extend(
+        [
+            _fact(page, "Operation", job.op),
+            _fact(page, "File", path.name),
+            _fact(page, "Size", fmt_bytes(job.output_size)),
+            _fact(page, "Status", job.status),
+            ft.Text(
+                job.output_path,
+                size=tokens.FONT_XS,
+                color=theme.text_dim(page),
+                selectable=True,
+            ),
+        ]
+    )
+    actions: list[ft.Control] = []
+    if path.exists():
+        actions.extend(
+            [
+                ft.FilledButton(
+                    "Save",
+                    icon=ft.Icons.SAVE_ALT_ROUNDED,
+                    on_click=lambda _event: page.run_task(controller.save_job, job),
+                ),
+                ft.TextButton(
+                    "Share",
+                    icon=ft.Icons.SHARE_ROUNDED,
+                    on_click=lambda _event: page.run_task(controller.share_job, job),
+                ),
+            ]
+        )
+
+    def close_preview(_event=None) -> None:
+        for item in cleanup:
+            item()
+        page.pop_dialog()
+
+    actions.append(ft.TextButton("Close", on_click=close_preview))
+    page.show_dialog(
+        ft.AlertDialog(
+            title=ft.Text(
+                path.name or "Output preview",
+                size=tokens.FONT_LG,
+                weight=ft.FontWeight.BOLD,
+                color=theme.text(page),
+            ),
+            content=ft.Column(controls=controls, spacing=tokens.SPACE_SM, tight=True),
+            actions=actions,
+            scrollable=True,
+            on_dismiss=lambda _event: [item() for item in cleanup],
+        )
+    )
+
+
+def _preview_fallback(page: ft.Page) -> ft.Control:
+    return ft.Text(
+        "Inline playback is unavailable on this platform. Use Save or Share to "
+        "open the file in another app.",
+        size=tokens.FONT_XS,
+        color=theme.text_dim(page),
+    )
 
 
 def build_queue(controller) -> ft.Control:

@@ -7,6 +7,7 @@ from pathlib import Path
 import flet as ft
 
 from components.ui import card, empty, section
+from core import targets as target_helpers
 from core import theme, tokens
 
 
@@ -24,32 +25,69 @@ def build_remux(controller) -> ft.Control:
                 on_click=lambda _e: page.run_task(controller.pick_media, "remux"),
             ),
         )
-    muxers = [fmt for fmt in controller.engine.formats() if fmt.can_mux]
-    if not muxers:
-        return empty(page, "No muxer", "This engine build has no writable container.")
-    current = st.draft.get("remux_container") or st.probe.format_name
-    if current not in {fmt.name for fmt in muxers}:
-        current = muxers[0].name
-    fmt = next(item for item in muxers if item.name == current)
-    ext = fmt.extensions[0] if fmt.extensions else "mkv"
+    targets = [
+        target
+        for target in target_helpers.target_list(controller)
+        if target.fidelity == "copy" and target_helpers.carries_all(target)
+    ]
+    if not targets:
+        return empty(
+            page,
+            "No lossless copy target",
+            "Every container the engine reports would drop a stream from this file.",
+        )
+    default = target_helpers.default_target(controller, targets)
+    default_index = targets.index(default) if default in targets else 0
+    stored = st.draft.get("remux_target_index")
+    try:
+        current_index = int(stored)
+    except TypeError, ValueError:
+        current_index = default_index
+    if not 0 <= current_index < len(targets):
+        current_index = default_index
+    selected = {"index": current_index}
+
     status = ft.Text("", size=tokens.FONT_SM, color=theme.text_dim(page))
+    writes = ft.Text("", size=tokens.FONT_XS, color=theme.text_dim(page))
+
+    def update_writes() -> None:
+        target = targets[selected["index"]]
+        extension = target_helpers.target_extension(target)
+        writes.value = f"Writes .{extension} with stream copy; every source stream is kept."
+        try:
+            writes.update()
+        except Exception:
+            pass
 
     def run(_e=None) -> None:
-        output = controller.output_for(f"{Path(st.media_path).stem}-remux", ext)
-        controller.start_remux(st.media_path, str(output), current)
+        target = targets[selected["index"]]
+        output = controller.output_for(
+            f"{Path(st.media_path).stem}-remux",
+            target_helpers.target_extension(target),
+        )
+        controller.start_remux(st.media_path, str(output), target.format)
         status.value = f"Queued {output.name}"
         status.color = theme.ok(page)
         page.update()
 
+    def choose(event) -> None:
+        selected["index"] = int(event.control.value)
+        st.draft["remux_target_index"] = str(selected["index"])
+        update_writes()
+
     dropdown = ft.Dropdown(
         label="Container",
-        value=current,
+        value=str(current_index),
         options=[
-            ft.DropdownOption(key=item.name, text=f"{item.name} ({', '.join(item.extensions)})")
-            for item in muxers
+            ft.DropdownOption(
+                key=str(index),
+                text=f"{item.format} · {item.fidelity} · {item.kind}",
+            )
+            for index, item in enumerate(targets)
         ],
-        on_select=lambda e: st.draft.__setitem__("remux_container", e.control.value),
+        on_select=choose,
     )
+    update_writes()
     return ft.Column(
         controls=[
             ft.Text(
@@ -65,9 +103,10 @@ def build_remux(controller) -> ft.Control:
                         section(
                             page,
                             "Stream copy",
-                            "Metadata and chapters travel through the muxer; bytes are untouched.",
+                            "Every source stream is kept; containers that would drop one are not listed.",
                         ),
                         dropdown,
+                        writes,
                     ],
                     spacing=tokens.SPACE_SM,
                 ),

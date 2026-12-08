@@ -50,6 +50,11 @@ uv sync                 # builds the Linux cp314 extension into .venv once
 uv run flet run         # desktop window, hot reload for Python edits
 ```
 
+`pyproject.toml` sets `desktop_flavor = "full"` so the desktop client includes
+`flet-video` and `flet-audio`. Linux needs `libmpv` and GStreamer installed
+(`libmpv2`, `gstreamer1.0-plugins-base`, `gstreamer1.0-plugins-good`). The light
+client renders those controls as unknown and is not the supported dev client.
+
 `.python-version` pins the local interpreter to 3.14. If `uv` picked 3.15, remove
 `.venv` and `uv sync` again. A Rust change needs:
 

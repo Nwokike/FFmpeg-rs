@@ -22,9 +22,14 @@ Remade engine. The studio is engine-driven:
 - Home, Inspector, Targets and Catalog read the live registries.
 - Convert exposes the complete `OutputSpec` surface; Remux has real progress and
   cancellation; Trim and Filters run through the engine.
-- Console accepts the FFmpeg-style flags that map to the engine and refuses
-  everything else with the supported list.
-- Queue, history, onboarding, settings, licenses and AdMob consent are wired.
+- Console is a notebook of editable command cells with plan review, Ctrl+Enter
+  shortcuts and a real engine-output panel.
+- Results preview images inline and play video/audio through `flet-video` and
+  `flet-audio`. Camera and microphone capture feed the engine through
+  `flet-camera` and `flet-audio-recorder`; capture is input acquisition, not an
+  engine feature.
+- Queue, history, onboarding, settings, licenses, Help and AdMob consent are
+  wired.
 
 Engine 0.9.9 has no concat/join, target-size two-pass compression, loudness/EQ,
 capture, live recording, image-sequence extraction or subtitle burning. Those
@@ -42,6 +47,18 @@ Built for `arm64-v8a` and `x86_64`.
 The choice is to ship the two ABIs that compile rather than patch or fork the
 engine or remove HEVC support. The exclusion is declared in the Mobile Forge
 recipe and the tests enforce that the app and recipe agree.
+
+## Desktop media playback
+
+`pyproject.toml` sets `desktop_flavor = "full"` so the Linux client contains
+`flet-video` and `flet-audio`. The full client needs the system `libmpv` and
+GStreamer libraries. On Debian 12+ / Ubuntu 24.04+:
+
+```sh
+sudo apt install libmpv2 gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+```
+
+The light Flet client shows those controls as unknown controls; do not ship it.
 
 ## Structure
 

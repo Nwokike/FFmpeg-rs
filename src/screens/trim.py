@@ -7,6 +7,7 @@ from pathlib import Path
 import flet as ft
 
 from components.ui import card, empty, field, section
+from core import targets as target_helpers
 from core import theme, tokens
 
 try:
@@ -33,12 +34,46 @@ def build_trim(controller) -> ft.Control:
         return empty(
             page, "Engine unavailable", st.engine_error or "remade_ffmpeg is not installed."
         )
-    muxers = [fmt for fmt in controller.engine.formats() if fmt.can_mux]
-    current = st.draft.get("trim_container") or st.probe.format_name
-    if current not in {fmt.name for fmt in muxers}:
-        current = muxers[0].name
-    fmt = next(item for item in muxers if item.name == current)
-    ext = fmt.extensions[0] if fmt.extensions else "mkv"
+    targets = [
+        target
+        for target in target_helpers.target_list(controller)
+        if target_helpers.carries_all(target)
+    ]
+    if not targets:
+        return empty(
+            page,
+            "No trim target",
+            "Every container the engine reports would drop a stream from this file.",
+        )
+    default = target_helpers.default_target(controller, targets)
+    default_index = targets.index(default) if default in targets else 0
+    stored = st.draft.get("trim_target_index")
+    try:
+        current_index = int(stored)
+    except TypeError, ValueError:
+        current_index = default_index
+    if not 0 <= current_index < len(targets):
+        current_index = default_index
+    selected = {"index": current_index}
+
+    def selected_target():
+        return targets[selected["index"]]
+
+    container = ft.Dropdown(
+        label="Target",
+        value=str(current_index),
+        options=[
+            ft.DropdownOption(
+                key=str(index),
+                text=f"{item.format} · {item.fidelity} · {item.kind}",
+            )
+            for index, item in enumerate(targets)
+        ],
+        on_select=lambda event: (
+            selected.__setitem__("index", int(event.control.value)),
+            st.draft.__setitem__("trim_target_index", event.control.value),
+        ),
+    )
     start = field(page, "Start (seconds)", "0")
     end = field(page, "End (seconds)", "")
     mode = ft.Dropdown(
@@ -67,6 +102,19 @@ def build_trim(controller) -> ft.Control:
             if c.can_encode and str(c.media_type) == "audio"
         ],
     )
+
+    def choose_target(event) -> None:
+        selected["index"] = int(event.control.value)
+        st.draft["trim_target_index"] = event.control.value
+        target = selected_target()
+        for media, dropdown in (("video", video), ("audio", audio)):
+            codec = target_helpers.codec_from_args(target, media)
+            available = {option.key for option in dropdown.options}
+            if codec in available:
+                dropdown.value = codec
+        page.update()
+
+    container.on_select = choose_target
     status = ft.Text("", size=tokens.FONT_SM, color=theme.text_dim(page))
 
     def run(_e=None) -> None:
@@ -75,11 +123,20 @@ def build_trim(controller) -> ft.Control:
             end_s = float(end.value) if end.value.strip() else None
             if end_s is not None and end_s <= start_s:
                 raise ValueError("end must be after start")
-            output = controller.output_for(f"{Path(st.media_path).stem}-trim", ext)
+            target = selected_target()
             copy = mode.value == "copy"
+            if copy and target.fidelity != "copy":
+                raise ValueError(
+                    "Stream copy needs a copy target; choose the copy row or "
+                    "switch the mode to Re-encode."
+                )
+            output = controller.output_for(
+                f"{Path(st.media_path).stem}-trim",
+                target_helpers.target_extension(target),
+            )
             output_spec = rf.OutputSpec(
                 str(output),
-                format=current,
+                format=target.format,
                 video_codec=None if copy else rf.StreamCodec(rf.CodecId(video.value), {}),
                 audio_codec=None if copy else rf.StreamCodec(rf.CodecId(audio.value), {}),
                 overwrite=True,
@@ -112,6 +169,7 @@ def build_trim(controller) -> ft.Control:
                 ft.Column(
                     controls=[
                         section(page, "Window"),
+                        container,
                         ft.Row(controls=[start, end], spacing=tokens.SPACE_SM),
                         mode,
                         ft.Row(controls=[video, audio], spacing=tokens.SPACE_SM, wrap=True),

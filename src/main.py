@@ -42,6 +42,10 @@ def main(page: ft.Page) -> None:
     page.on_platform_brightness_change = lambda _e: controller.render()
     page.on_resize = lambda _e: controller.render()
     page.on_app_lifecycle_state_change = lambda e: page.run_task(controller.on_lifecycle, e)
+    page.on_keyboard_event = controller.handle_keyboard_event
+    page.on_error = lambda event: logging.getLogger("UI").error(
+        "Unhandled UI error: %s", getattr(event, "data", event)
+    )
     # Backgrounding must NOT cancel the job: the foreground service keeps the
     # process alive and the notification carries progress/cancel.
     controller.render()

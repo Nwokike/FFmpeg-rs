@@ -11,7 +11,11 @@ import platform
 import traceback
 from dataclasses import dataclass
 
-from core.constants import ENGINE_DISTRIBUTION, ENGINE_VERSION, cache_directory
+from core.constants import (
+    ENGINE_DISTRIBUTION,
+    ENGINE_VERSION,
+    self_test_directory,
+)
 
 try:
     import remade_ffmpeg
@@ -93,8 +97,13 @@ class EngineService:
     def format(self, name: str):
         return self.require().format_info(name)
 
-    def can_convert(self, source, target) -> bool:
-        return self.require().can_convert(source, target)
+    def can_convert(self, source: str, target: str) -> bool:
+        if remade_ffmpeg is None:
+            raise EngineUnavailable(_IMPORT_ERROR or "remade_ffmpeg is not installed")
+        return self.require().can_convert(
+            remade_ffmpeg.PixelFormat.from_name(source),
+            remade_ffmpeg.PixelFormat.from_name(target),
+        )
 
     # ── probe ─────────────────────────────────────────────────────────────
     def probe(self, path: str):
@@ -110,7 +119,17 @@ class EngineService:
         return self.require().targets(path)
 
     def targets_for_streams(self, streams):
-        return self.require().targets_for_streams(streams)
+        if remade_ffmpeg is None:
+            raise EngineUnavailable(_IMPORT_ERROR or "remade_ffmpeg is not installed")
+        sources = [
+            remade_ffmpeg.SourceStream(
+                stream.index,
+                remade_ffmpeg.MediaType(str(stream.media_type)),
+                remade_ffmpeg.CodecId(str(stream.codec_id)),
+            )
+            for stream in streams
+        ]
+        return self.require().targets_for_streams(sources)
 
     # ── run ───────────────────────────────────────────────────────────────
     def transcode(self, spec):
@@ -134,7 +153,7 @@ class EngineService:
             remade_ffmpeg.AudioFilterChain(audio)
 
     def self_test(self):
-        return self.require().self_test(cache_directory())
+        return self.require().self_test(self_test_directory())
 
     # ── async wrappers for Flet ───────────────────────────────────────────
     async def async_probe(self, path: str):

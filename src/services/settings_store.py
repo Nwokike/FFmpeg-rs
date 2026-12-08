@@ -23,7 +23,14 @@ def load() -> dict:
 
 
 def save(values: dict) -> None:
+    """Merge values into the stored settings and write them back."""
     try:
-        _path().write_text(json.dumps(values, indent=2), encoding="utf-8")
+        current = load()
+        current.update(values)
+        _path().write_text(json.dumps(current, indent=2), encoding="utf-8")
     except OSError:
         logger.debug("settings write failed", exc_info=True)
+
+
+def set_value(key: str, value) -> None:
+    save({key: value})

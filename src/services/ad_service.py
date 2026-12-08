@@ -25,7 +25,6 @@ except ImportError:
 
 class AdService:
     INTERSTITIAL_GAP = 60.0
-    _last_interstitial_at = 0.0
 
     def __init__(self, page: ft.Page) -> None:
         self.page = page
@@ -35,6 +34,7 @@ class AdService:
         self._interstitial = None
         self._ready = False
         self._closed = False
+        self._last_interstitial_at = 0.0
 
     def _mobile(self) -> bool:
         try:
@@ -138,10 +138,18 @@ class AdService:
         except Exception as exc:
             logger.debug("interstitial preload failed: %s", exc)
 
-    def _on_error(self, event) -> None:
-        logger.debug("interstitial error: %s", getattr(event, "data", event))
+    def _drop_interstitial(self, ad) -> None:
+        if ad is not None:
+            try:
+                self.page.services.remove(ad)
+            except ValueError:
+                pass
         self._ready = False
         self._interstitial = None
+
+    def _on_error(self, event) -> None:
+        logger.debug("interstitial error: %s", getattr(event, "data", event))
+        self._drop_interstitial(self._interstitial)
 
     async def show_interstitial(self) -> bool:
         if fta is None or not self._mobile() or not self.can_request or self._closed:
@@ -155,13 +163,13 @@ class AdService:
             return False
         self._last_interstitial_at = now
         self._ready = False
-        self._interstitial = None
         try:
             await ad.show()
         except Exception as exc:
             logger.warning("interstitial show failed: %s", exc)
             return False
         finally:
+            self._drop_interstitial(ad)
             self.page.run_task(self.preload)
         return True
 

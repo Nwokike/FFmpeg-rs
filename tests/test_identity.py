@@ -26,13 +26,13 @@ def test_app_version_and_build_are_consistent() -> None:
     constants = (ROOT / "src" / "core" / "constants.py").read_text(encoding="utf-8")
     workflow = (ROOT / ".github" / "workflows" / "app.yml").read_text(encoding="utf-8")
 
-    assert root["project"]["version"] == feed["version"] == "2.1.0"
-    assert root["tool"]["flet"]["build_number"] == feed["build_number"] == 3
+    assert root["project"]["version"] == feed["version"] == "2.0.0"
+    assert root["tool"]["flet"]["build_number"] == feed["build_number"] == 2
     assert native["project"]["version"] == "0.9.9"
-    assert 'APP_VERSION = "2.1.0"' in constants
-    assert "APP_BUILD_NUMBER = 3" in constants
-    assert 'APP_VERSION: "2.1.0"' in workflow
-    assert 'APP_BUILD: "3"' in workflow
+    assert 'APP_VERSION = "2.0.0"' in constants
+    assert "APP_BUILD_NUMBER = 2" in constants
+    assert 'APP_VERSION: "2.0.0"' in workflow
+    assert 'APP_BUILD: "2"' in workflow
 
 
 def test_engine_pin_is_exact_everywhere() -> None:
@@ -58,6 +58,23 @@ def test_identity_is_the_retired_ffmpeg_bundle() -> None:
     )
     assert "flet-ads==1.1.4" in root["project"]["dependencies"]
     assert "ng.kiri.remadeffmpeg" not in (ROOT / "version.json").read_text(encoding="utf-8")
+
+
+def test_media_extensions_and_desktop_flavor_are_pinned() -> None:
+    root = _pyproject(ROOT / "pyproject.toml")
+    deps = root["project"]["dependencies"]
+    for package in (
+        "flet-audio==1.1.4",
+        "flet-audio-recorder==1.1.4",
+        "flet-camera==1.1.4",
+        "flet-permission-handler==1.1.4",
+        "flet-video==1.1.4",
+    ):
+        assert package in deps
+    assert root["tool"]["flet"]["desktop_flavor"] == "full"
+    permissions = root["tool"]["flet"]["android"]["permission"]
+    assert permissions["android.permission.CAMERA"] is True
+    assert permissions["android.permission.RECORD_AUDIO"] is True
 
 
 def test_brand_assets_are_present() -> None:

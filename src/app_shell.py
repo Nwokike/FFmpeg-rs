@@ -44,17 +44,104 @@ def _icon(page: ft.Page, size: int = 32) -> ft.Control:
 
 
 def _theme_button(controller) -> ft.Control:
+    page = controller.page
     icon = {
         "system": ft.Icons.BRIGHTNESS_AUTO_ROUNDED,
         "light": ft.Icons.LIGHT_MODE_ROUNDED,
         "dark": ft.Icons.DARK_MODE_ROUNDED,
     }[controller.state.theme_mode]
+    label = {
+        "system": "System theme",
+        "light": "Light theme",
+        "dark": "Dark theme",
+    }[controller.state.theme_mode]
     return ft.IconButton(
         icon=icon,
         icon_size=tokens.ICON_MD,
-        tooltip=f"Theme: {controller.state.theme_mode}",
+        icon_color=theme.primary(page),
+        tooltip=f"{label} · tap to switch",
         on_click=lambda _e: controller.cycle_theme(),
     )
+
+
+def _version_chip(controller) -> ft.Control:
+    """Current version, or the house Update pill when the feed is ahead."""
+    page = controller.page
+    if controller.state.update_available:
+        data = controller.state.update_data or {}
+        label = (
+            "News" if data.get("type") == "announcement" else f"Update: v{data.get('version', '')}"
+        )
+        return ft.Container(
+            content=ft.Row(
+                controls=[
+                    ft.Text(
+                        label,
+                        size=tokens.FONT_XXS,
+                        weight=ft.FontWeight.BOLD,
+                        color=theme.primary(page),
+                        no_wrap=True,
+                    ),
+                    ft.Container(
+                        width=6,
+                        height=6,
+                        border_radius=3,
+                        bgcolor=theme.primary(page),
+                    ),
+                ],
+                spacing=tokens.HEADER_DOT_SPACING,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            ),
+            padding=ft.Padding(
+                tokens.CHIP_PADDING_H,
+                tokens.CHIP_PADDING_V,
+                tokens.CHIP_PADDING_H,
+                tokens.CHIP_PADDING_V,
+            ),
+            border_radius=tokens.HEADER_RADIUS,
+            bgcolor=ft.Colors.with_opacity(tokens.OPACITY_CHIP, theme.primary(page)),
+            border=ft.Border.all(tokens.BORDER_WIDTH_EMPHASIS, theme.primary(page)),
+            ink=True,
+            tooltip="New update available · tap for the changelog",
+            on_click=lambda _e: controller.open_update_dialog(),
+        )
+    return ft.Container(
+        content=ft.Text(
+            f"v{APP_VERSION}",
+            size=tokens.FONT_XXS,
+            weight=ft.FontWeight.BOLD,
+            color=theme.text_dim(page),
+            no_wrap=True,
+        ),
+        padding=ft.Padding(
+            tokens.CHIP_PADDING_H,
+            tokens.CHIP_PADDING_V,
+            tokens.CHIP_PADDING_H,
+            tokens.CHIP_PADDING_V,
+        ),
+        border_radius=tokens.HEADER_RADIUS,
+        bgcolor=ft.Colors.with_opacity(tokens.OPACITY_LIGHT, theme.text_dim(page)),
+        ink=True,
+        tooltip="What's New · version and changelog",
+        on_click=lambda _e: controller.open_update_dialog(),
+    )
+
+
+def _help_button(controller) -> ft.Control:
+    page = controller.page
+    return ft.IconButton(
+        icon=ft.Icons.HELP_OUTLINE_ROUNDED,
+        icon_size=tokens.ICON_MD,
+        icon_color=theme.text(page),
+        tooltip="Help & shortcuts (F1)",
+        on_click=lambda _e: _open_help(controller),
+    )
+
+
+def _open_help(controller) -> None:
+    from screens.help import show_help
+
+    show_help(controller)
 
 
 def _header(controller, title: str | None = None) -> ft.Control:
@@ -65,6 +152,8 @@ def _header(controller, title: str | None = None) -> ft.Control:
         leading.append(
             ft.IconButton(
                 icon=ft.Icons.ARROW_BACK_ROUNDED,
+                icon_size=tokens.ICON_MD,
+                icon_color=theme.text(page),
                 tooltip="Back",
                 on_click=lambda _e: controller.back(),
             )
@@ -81,7 +170,7 @@ def _header(controller, title: str | None = None) -> ft.Control:
                     color=theme.text(page),
                 ),
                 ft.Text(
-                    f"{APP_NAME} · v{APP_VERSION}",
+                    APP_NAME,
                     size=tokens.FONT_XS,
                     color=theme.text_dim(page),
                 ),
@@ -90,7 +179,11 @@ def _header(controller, title: str | None = None) -> ft.Control:
             expand=True,
         )
     )
-    trailing = [_theme_button(controller)]
+    trailing: list[ft.Control] = [
+        _version_chip(controller),
+        _help_button(controller),
+        _theme_button(controller),
+    ]
     return ft.Container(
         content=ft.Row(
             controls=[*leading, *trailing],
@@ -123,6 +216,37 @@ def _engine_strip(controller) -> ft.Control:
                 ft.Text(text, size=tokens.FONT_XS, color=color, expand=True),
             ],
             spacing=tokens.SPACE_XS,
+        ),
+        padding=ft.Padding.symmetric(horizontal=tokens.SPACE_MD, vertical=tokens.SPACE_XS),
+        bgcolor=theme.surface_alt(page),
+        border=ft.Border.only(bottom=ft.BorderSide(1, theme.border(page))),
+    )
+
+
+def _notice(controller) -> ft.Control:
+    st = controller.state
+    text = st.error or st.message
+    if not text:
+        return ft.Container(height=0)
+    page = controller.page
+    is_error = bool(st.error)
+    return ft.Container(
+        content=ft.Row(
+            controls=[
+                ft.Icon(
+                    ft.Icons.ERROR_OUTLINE if is_error else ft.Icons.INFO_OUTLINE,
+                    size=tokens.ICON_SM,
+                    color=theme.warn(page) if is_error else theme.primary(page),
+                ),
+                ft.Text(
+                    text,
+                    size=tokens.FONT_XS,
+                    color=theme.warn(page) if is_error else theme.text_dim(page),
+                    expand=True,
+                    selectable=is_error,
+                ),
+            ],
+            spacing=tokens.SPACE_SM,
         ),
         padding=ft.Padding.symmetric(horizontal=tokens.SPACE_MD, vertical=tokens.SPACE_XS),
         bgcolor=theme.surface_alt(page),
@@ -180,12 +304,30 @@ def _running_banner(controller) -> ft.Control:
     )
 
 
+def _nav_badge(page: ft.Page, icon: ft.IconData, count: int) -> ft.Control:
+    if count <= 0:
+        return icon
+    return ft.Badge(
+        content=ft.Icon(icon),
+        label=str(count),
+        bgcolor=theme.primary(page),
+        text_color=theme.WHITE,
+    )
+
+
 def _nav(controller) -> ft.Control:
     page = controller.page
     width = page.width or 400
     active = controller.state.active_tab
+    queue_count = sum(1 for job in controller.state.jobs if not job.finished)
     destinations = [
-        ft.NavigationBarDestination(icon=icon, selected_icon=selected, label=label)
+        ft.NavigationBarDestination(
+            icon=_nav_badge(page, icon, queue_count) if label == "Queue" else icon,
+            selected_icon=(
+                _nav_badge(page, selected, queue_count) if label == "Queue" else selected
+            ),
+            label=label,
+        )
         for label, icon, selected in _TABS
     ]
     if width < 600:
@@ -199,7 +341,13 @@ def _nav(controller) -> ft.Control:
         )
     rail = ft.NavigationRail(
         destinations=[
-            ft.NavigationRailDestination(icon=icon, selected_icon=selected, label=label)
+            ft.NavigationRailDestination(
+                icon=_nav_badge(page, icon, queue_count) if label == "Queue" else icon,
+                selected_icon=(
+                    _nav_badge(page, selected, queue_count) if label == "Queue" else selected
+                ),
+                label=label,
+            )
             for label, icon, selected in _TABS
         ],
         selected_index=active,
@@ -226,6 +374,24 @@ def _nav(controller) -> ft.Control:
                                         else theme.text_dim(page),
                                     ),
                                     ft.Text(label, size=tokens.FONT_SM),
+                                    ft.Container(expand=True),
+                                    *(
+                                        [
+                                            ft.Container(
+                                                content=ft.Text(
+                                                    str(queue_count),
+                                                    size=tokens.FONT_XXS,
+                                                    weight=ft.FontWeight.BOLD,
+                                                    color=theme.WHITE,
+                                                ),
+                                                padding=ft.Padding(6, 1, 6, 1),
+                                                border_radius=tokens.RADIUS_PILL,
+                                                bgcolor=theme.primary(page),
+                                            )
+                                        ]
+                                        if label == "Queue" and queue_count > 0
+                                        else []
+                                    ),
                                 ],
                                 spacing=tokens.SPACE_MD,
                             ),
@@ -340,6 +506,7 @@ def build_shell(controller) -> ft.Control:
             controls=[
                 _header(controller),
                 _engine_strip(controller),
+                _notice(controller),
                 _running_banner(controller),
                 body,
             ],

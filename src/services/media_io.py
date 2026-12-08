@@ -17,8 +17,9 @@ MAX_SAF_BYTES = 100 * 1024 * 1024
 
 
 class MediaIOService:
-    def __init__(self, page: ft.Page) -> None:
+    def __init__(self, page: ft.Page, extensions: list[str] | None = None) -> None:
         self.page = page
+        self.extensions = [ext.lstrip(".") for ext in (extensions or []) if ext.strip()]
         self.file_picker = ft.FilePicker()
         self.share = ft.Share()
         for service in (self.file_picker, self.share):
@@ -27,13 +28,21 @@ class MediaIOService:
             except Exception:
                 logger.debug("service mount skipped", exc_info=True)
 
+    def _pick_kwargs(self) -> dict:
+        if self.extensions:
+            return {
+                "file_type": ft.FilePickerFileType.CUSTOM,
+                "allowed_extensions": self.extensions,
+            }
+        return {"file_type": ft.FilePickerFileType.MEDIA}
+
     async def pick_file(self) -> str | None:
         try:
             result = await self.file_picker.pick_files(
                 dialog_title="Select media",
-                file_type=ft.FilePickerFileType.MEDIA,
                 allow_multiple=False,
                 with_data=False,
+                **self._pick_kwargs(),
             )
             files = result if isinstance(result, list) else getattr(result, "files", [])
             if not files:
@@ -46,9 +55,9 @@ class MediaIOService:
             # Content-URI fallback: one retry with bytes attached.
             result = await self.file_picker.pick_files(
                 dialog_title="Select media",
-                file_type=ft.FilePickerFileType.MEDIA,
                 allow_multiple=False,
                 with_data=True,
+                **self._pick_kwargs(),
             )
             files = result if isinstance(result, list) else getattr(result, "files", [])
             if files and files[0].bytes:
