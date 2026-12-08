@@ -7,7 +7,6 @@ requires-python = ">=3.14"
 license = { text = "Apache-2.0" }
 dependencies = [
   "flet==1.1.4",
-  "flet-ads==1.1.4",
   "remade-ffmpeg-pyo3==0.9.9",
 ]
 
