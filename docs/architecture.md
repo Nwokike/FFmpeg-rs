@@ -16,6 +16,13 @@ subprocess and no vendored engine code. Updating the engine means changing the
 pin, rebuilding the wheel and fixing whatever the exhaustive Rust mappings
 report.
 
+## Identity
+
+The app is `ng.kiri.ffmpeg`, the bundle of the retired FFmpeg AV app. The old
+PyAV app and this one are different products behind one Play identity; the old
+source stays only as a design reference. AdMob reuses the retired app's ID,
+which belongs to the same bundle.
+
 ## Layers
 
 1. **Engine** — `rff` (the `remade-ffmpeg` crate) owns the registries, probe,
@@ -28,6 +35,12 @@ report.
 4. **UI** — Flet controls render engine facts and logs. No capability list is
    stored in Python: codecs, containers, targets and extensions come from the
    engine registries at runtime.
+5. **Controller** — `src/app_controller.py` owns `AppState`, the serial
+   `JobQueue`, media I/O, settings, ads and navigation. Screens are functions
+   over that controller; the shell is rebuilt only on state changes.
+6. **Console** — `src/services/command_parser/` tokenizes FFmpeg syntax and
+   builds `TranscodeSpec`/`RemuxJob` fields. Unknown flags refuse; no PyAV
+   command model survives.
 
 ## Binding rules
 
@@ -44,6 +57,13 @@ report.
   `Demuxer`/`Muxer` traits with progress and cancellation.
 - `FilterChain` wraps the engine parser in a mutex because `rff_filter::Filter`
   is `Send` but not `Sync`, and PyO3 requires both.
+
+## What the app deliberately does not show
+
+Remade 0.9.9 has no concat/join, target-size two-pass compression, loudness/EQ,
+capture, live recording, image-sequence extraction, subtitle burning or
+attachments. There are no screens for them. When the engine adds a capability,
+the corresponding UI is added; the app does not recreate it locally.
 
 ## Android packaging
 
