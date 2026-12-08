@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import platform
 import shutil
 import time
 import uuid
@@ -13,8 +14,15 @@ import flet as ft
 
 from app_shell import build_shell
 from core import theme
+from core.constants import (
+    APP_BUILD_NUMBER,
+    APP_NAME,
+    APP_VERSION,
+    BUNDLE_ID,
+    GITHUB_ISSUES,
+)
 from core.state import AppState, ConsoleCell, JobRecord
-from core.storage_paths import cache_dir, unique_output
+from core.storage_paths import cache_dir, temp_dir, unique_output
 from services import console_store, history_store, settings_store
 from services.ad_service import AdService
 from services.command_parser import CommandPlan, parse_command
@@ -540,6 +548,9 @@ class AppController:
     def clear_console_history(self) -> None:
         self.state.console_history = []
         console_store.save([])
+        self.state.console_cells = [ConsoleCell(id=uuid.uuid4().hex)]
+        self.state.console_active_id = self.state.console_cells[0].id
+        self._console_plans.clear()
         self.render()
 
     async def copy_text(self, text: str) -> None:
@@ -560,6 +571,27 @@ class AppController:
         from screens.help import show_help
 
         show_help(self)
+
+    def diagnostics_text(self) -> str:
+        lines = [
+            f"{APP_NAME} {APP_VERSION} (build {APP_BUILD_NUMBER})",
+            f"Bundle: {BUNDLE_ID}",
+            f"Engine: remade-ffmpeg {self.state.engine_version}",
+            f"Python: {platform.python_version()} ({platform.machine()})",
+            f"Platform: {platform.system()} {platform.release()}",
+            f"Codecs: {self.state.codec_count} · containers: {self.state.format_count}",
+        ]
+        problems = [job for job in self.state.jobs if job.error or job.warnings][:5]
+        if problems:
+            lines.append("Recent job problems:")
+            for job in problems:
+                detail = job.error or "; ".join(job.warnings)
+                lines.append(f"- {job.op} {Path(job.output_path).name}: {detail}")
+        return "\n".join(lines)
+
+    async def report_problem(self) -> None:
+        await self.copy_text(self.diagnostics_text())
+        await self.launch_url(GITHUB_ISSUES)
 
     def handle_keyboard_event(self, event: ft.KeyboardEvent) -> None:
         from core.shortcuts import Binding
@@ -608,9 +640,17 @@ class AppController:
         self._enqueue(job, navigate=False)
 
     def clear_cache(self) -> None:
-        for name in ("outputs", "picked"):
+        for name in ("outputs", "picked", "captures"):
             shutil.rmtree(cache_dir() / name, ignore_errors=True)
-        self.show_snack("Cached outputs and picked copies cleared")
+        for child in temp_dir().iterdir():
+            if child.is_dir():
+                shutil.rmtree(child, ignore_errors=True)
+            else:
+                try:
+                    child.unlink()
+                except OSError:
+                    pass
+        self.show_snack("Cached outputs, captures and temporary files cleared")
 
     def clear_finished(self) -> None:
         self.state.jobs = [job for job in self.state.jobs if not job.finished]

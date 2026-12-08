@@ -178,6 +178,8 @@ def show_camera(controller) -> None:
             if granted != fph.PermissionStatus.GRANTED:
                 set_status("Camera permission was not granted", error=True)
                 return
+            microphone = await permissions.request(fph.Permission.MICROPHONE)
+            has_microphone = microphone == fph.PermissionStatus.GRANTED
             cameras[:] = await camera.get_available_cameras()
             if not cameras:
                 set_status("No camera was found", error=True)
@@ -190,12 +192,16 @@ def show_camera(controller) -> None:
             await camera.initialize(
                 cameras[index],
                 fc.ResolutionPreset.HIGH,
-                enable_audio=True,
+                enable_audio=has_microphone,
             )
             photo_button.disabled = False
             record_button.disabled = False
             switch_button.disabled = len(cameras) < 2
-            set_status("Camera ready")
+            set_status(
+                "Camera ready"
+                if has_microphone
+                else "Camera ready · video records without sound (microphone denied)"
+            )
             page.update()
         except Exception as exc:
             set_status(f"Camera could not start: {exc}", error=True)

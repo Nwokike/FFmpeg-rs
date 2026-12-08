@@ -30,6 +30,16 @@ def test_parse_maps_engine_fields(tmp_path) -> None:
     assert plan.overwrite is True
 
 
+def test_copy_with_metadata_uses_transcode_not_remux(tmp_path) -> None:
+    source = tmp_path / "in.mp4"
+    source.write_bytes(b"data")
+    plan = parse_command(
+        f"ffmpeg -i {source} -c copy -metadata title=New -y {tmp_path / 'out.mkv'}"
+    )
+    assert plan.remux is False
+    assert plan.metadata == {"title": "New"}
+
+
 def test_audio_surface_flags_map_to_the_engine(tmp_path) -> None:
     source = tmp_path / "in.wav"
     source.write_bytes(b"RIFF")

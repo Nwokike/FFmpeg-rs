@@ -309,6 +309,44 @@ def _sections(controller) -> list[tuple[str, str, list[tuple[str, ft.Control]]]]
             ],
         ),
         (
+            "Permissions & capture",
+            "notification camera microphone storage permission settings",
+            [
+                (
+                    "notification permission alerts",
+                    _row(
+                        page,
+                        ft.Icons.NOTIFICATIONS_ROUNDED,
+                        "Notifications",
+                        "Job progress and completion alerts use the notification "
+                        "permission. Settings opens the system permission screen.",
+                    ),
+                ),
+                (
+                    "camera microphone capture permission",
+                    _row(
+                        page,
+                        ft.Icons.MIC_ROUNDED,
+                        "Camera and microphone",
+                        "Capture asks for camera access immediately, and microphone "
+                        "access for video sound or audio recording. Denying the "
+                        "microphone records silent video.",
+                    ),
+                ),
+                (
+                    "storage SAF file picker permission",
+                    _row(
+                        page,
+                        ft.Icons.FOLDER_OPEN_ROUNDED,
+                        "Files",
+                        "No broad storage permission is requested. Input uses the "
+                        "system picker; Save uses the system file picker; Share uses "
+                        "the system share sheet.",
+                    ),
+                ),
+            ],
+        ),
+        (
             "Engine limits",
             "not supported concat join multi output camera microphone live",
             [

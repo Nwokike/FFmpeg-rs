@@ -205,12 +205,31 @@ def build_settings(controller) -> ft.Control:
             ft.AlertDialog(
                 title=ft.Text("Clear cached files?"),
                 content=ft.Text(
-                    "Removes job outputs and picked-file copies from the cache. "
-                    "Save anything you want to keep first."
+                    "Removes job outputs, picked-file copies, camera/microphone "
+                    "captures and temporary files. Save anything you want to keep first."
                 ),
                 actions=[
                     ft.TextButton("Cancel", on_click=lambda _event2: page.pop_dialog()),
                     ft.FilledButton("Clear cache", on_click=clear),
+                ],
+            )
+        )
+
+    def confirm_clear_console(_event=None) -> None:
+        def clear(_event2=None) -> None:
+            page.pop_dialog()
+            controller.clear_console_history()
+
+        page.show_dialog(
+            ft.AlertDialog(
+                title=ft.Text("Clear console history?"),
+                content=ft.Text(
+                    "Removes every saved console cell and its command. Outputs "
+                    "already in the queue are not affected."
+                ),
+                actions=[
+                    ft.TextButton("Cancel", on_click=lambda _event2: page.pop_dialog()),
+                    ft.FilledButton("Clear history", on_click=clear),
                 ],
             )
         )
@@ -353,11 +372,6 @@ def build_settings(controller) -> ft.Control:
                 ft.Icons.FOLDER_ROUNDED,
                 "Cache",
                 str(cache_dir()),
-                trailing=ft.Icon(
-                    ft.Icons.FOLDER_OPEN_ROUNDED,
-                    size=tokens.ICON_SM,
-                    color=theme.text_dim(page),
-                ),
             ),
             _divider(page),
             _setting_row(
@@ -365,11 +379,6 @@ def build_settings(controller) -> ft.Control:
                 ft.Icons.STORAGE_ROUNDED,
                 "App data",
                 str(data_dir()),
-                trailing=ft.Icon(
-                    ft.Icons.FOLDER_OPEN_ROUNDED,
-                    size=tokens.ICON_SM,
-                    color=theme.text_dim(page),
-                ),
             ),
             _divider(page),
             _setting_row(
@@ -377,19 +386,22 @@ def build_settings(controller) -> ft.Control:
                 ft.Icons.CLEANING_SERVICES_ROUNDED,
                 "Temporary",
                 str(temp_dir()),
-                trailing=ft.Icon(
-                    ft.Icons.FOLDER_OPEN_ROUNDED,
-                    size=tokens.ICON_SM,
-                    color=theme.text_dim(page),
-                ),
             ),
             _divider(page),
             _setting_row(
                 page,
                 ft.Icons.DELETE_SWEEP_ROUNDED,
                 "Clear cached files",
-                "Job outputs and picked-file copies",
+                "Outputs, captured media and temporary files",
                 on_click=confirm_clear_cache,
+            ),
+            _divider(page),
+            _setting_row(
+                page,
+                ft.Icons.HISTORY_ROUNDED,
+                "Clear console history",
+                "Remove every saved console cell and command",
+                on_click=confirm_clear_console,
             ),
         ],
     )
@@ -446,6 +458,14 @@ def build_settings(controller) -> ft.Control:
                 "Help & shortcuts",
                 "Getting started, commands, keys, limits and diagnostics",
                 on_click=lambda _event: controller.open_help(),
+            ),
+            _divider(page),
+            _setting_row(
+                page,
+                ft.Icons.BUG_REPORT_ROUNDED,
+                "Report a problem",
+                "Copies diagnostics and opens GitHub Issues",
+                on_click=lambda _event: page.run_task(controller.report_problem),
             ),
             _divider(page),
             _setting_row(

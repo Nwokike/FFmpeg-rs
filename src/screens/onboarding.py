@@ -40,6 +40,12 @@ def build_onboarding(controller) -> ft.Control:
             "Direct engine access",
             "Probe, targets, transcode and remux use the same in-process engine.",
         ),
+        (
+            ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED,
+            "Background-ready",
+            "Jobs keep a foreground notification; camera and microphone are "
+            "requested only when you use them.",
+        ),
     )
     return ft.Container(
         content=ft.Column(

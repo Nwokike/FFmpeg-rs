@@ -410,6 +410,7 @@ def parse_command(command: str, *, engine=None) -> CommandPlan:
     remux = (
         video_codec == "copy"
         and audio_codec == "copy"
+        and subtitle_codec in (None, "copy")
         and not video_filters
         and not audio_filters
         and not filter_complex
@@ -417,6 +418,14 @@ def parse_command(command: str, *, engine=None) -> CommandPlan:
         and not disabled
         and trim_start is None
         and trim_end is None
+        and max_video_frames is None
+        and frame_rate is None
+        and audio_rate is None
+        and audio_channels is None
+        and audio_sample_format is None
+        and not pixel_format
+        and not metadata
+        and not format_options
         and len(inputs) == 1
     )
     if remux:

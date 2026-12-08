@@ -98,7 +98,14 @@ class MediaIOService:
             return None
 
     async def share_file(self, path: str) -> None:
+        source = Path(path)
+        if not source.is_file():
+            return
         try:
-            await self.share.share_files([path])
+            await self.share.share_files(
+                [ft.ShareFile(path=str(source), name=source.name)],
+                title=source.name,
+                subject=source.name,
+            )
         except Exception:
             logger.exception("share failed")

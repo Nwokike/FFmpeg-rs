@@ -38,6 +38,31 @@ capability.
 
 The verification path remains available through Settings → Run engine self-test.
 
+## Download
+
+| Platform | Build |
+|---|---|
+| Android | [Google Play](https://play.google.com/store/apps/details?id=ng.kiri.ffmpeg) · per-ABI APKs from the App Build workflow |
+| Windows | desktop bundle from the App Build workflow |
+| Linux | desktop bundle from the App Build workflow |
+| Source | [github.com/Nwokike/FFmpeg-rs](https://github.com/Nwokike/FFmpeg-rs) |
+
+Android ships `arm64-v8a` and `x86_64` APKs. Apple targets are excluded.
+
+## Development
+
+```sh
+uv sync
+uv run flet run
+uvx ruff@0.17.1 check src tests scripts
+uvx ruff@0.17.1 format --check src tests scripts
+uvx pytest -q
+```
+
+CI (`.github/workflows/app.yml`) runs the identity/AdMob guards, Ruff, pytest,
+Cargo fmt/clippy, desktop wheels/bundles and Android wheels/APKs. The release
+version is `2.0.0` (build `2`); the Play listing is `ng.kiri.ffmpeg`.
+
 ## Android ABIs
 
 Built for `arm64-v8a` and `x86_64`.
