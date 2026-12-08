@@ -10,6 +10,11 @@
 </p>
 
 <p align="center">
+  <strong>App:</strong> Remade FFmpeg · <strong>Version:</strong> 2.0.0 (build 2) ·
+  <strong>Identity:</strong> ng.kiri.ffmpeg · <strong>Repository:</strong> FFmpeg-rs
+</p>
+
+<p align="center">
   <a href="https://play.google.com/store/apps/details?id=ng.kiri.ffmpeg"><img src="https://img.shields.io/badge/Google_Play-Android-3DDC84?style=for-the-badge&logo=google-play&logoColor=white" alt="Google Play" /></a>
   <a href="https://github.com/Nwokike/FFmpeg-rs/releases/latest"><img src="https://img.shields.io/badge/Download-APK-orange?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" /></a>
   <a href="https://github.com/Nwokike/FFmpeg-rs/releases/latest"><img src="https://img.shields.io/badge/Download_Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows" /></a>
@@ -38,6 +43,32 @@
 
 `armeabi-v7a` is excluded, not silently skipped: `rusty_h265-accel 0.8.0` uses
 `AtomicU64`, which `arm-linux-androideabi` does not provide.
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="screenshots/home.png" width="280" alt="Home" /></td>
+    <td width="50%"><img src="screenshots/home_dark.png" width="280" alt="Home, dark mode" /></td>
+  </tr>
+  <tr>
+    <td align="center"><em>Home: engine status and every studio tool</em></td>
+    <td align="center"><em>Dark mode with the icon green</em></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="50%"><img src="screenshots/console.png" width="280" alt="Console" /></td>
+    <td width="50%"><img src="screenshots/settings.png" width="280" alt="Settings" /></td>
+  </tr>
+  <tr>
+    <td align="center"><em>Notebook console: edit, plan, run, real output</em></td>
+    <td align="center"><em>Settings: theme, updates, notifications and support</em></td>
+  </tr>
+</table>
 
 ---
 
@@ -70,25 +101,6 @@ app does not recreate those features locally.
 | **Playback** | `flet-video` + `flet-audio` | Output preview |
 | **Capture** | `flet-camera` + `flet-audio-recorder` | Input acquisition only |
 | **Storage** | Flet tiered storage | Durable data, regenerable cache, temporary scratch |
-
----
-
-## Build
-
-```sh
-uv sync
-uv run flet run
-uvx ruff@0.17.1 check src tests scripts
-uvx ruff@0.17.1 format --check src tests scripts
-uvx pytest -q
-```
-
-CI (`.github/workflows/app.yml`) runs identity and AdMob guards, Ruff, pytest,
-Cargo fmt/clippy, desktop wheels/bundles and Android wheels/APKs. The app version
-is `2.0.0` (build `2`); the store identity is `ng.kiri.ffmpeg`.
-
-Linux desktop playback uses the full Flet client (`desktop_flavor = "full"`) and
-requires `libmpv2` plus GStreamer.
 
 ---
 
