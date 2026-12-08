@@ -43,8 +43,8 @@ def build_onboarding(controller) -> ft.Control:
         (
             ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED,
             "Background-ready",
-            "Jobs keep a foreground notification; camera and microphone are "
-            "requested only when you use them.",
+            "Jobs keep a foreground notification; capture asks for camera and "
+            "microphone access when you open it.",
         ),
     )
     return ft.Container(

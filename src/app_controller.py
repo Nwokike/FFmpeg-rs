@@ -640,6 +640,9 @@ class AppController:
         self._enqueue(job, navigate=False)
 
     def clear_cache(self) -> None:
+        if any(not job.finished for job in self.state.jobs):
+            self.show_snack("Wait for active jobs before clearing the cache")
+            return
         for name in ("outputs", "picked", "captures"):
             shutil.rmtree(cache_dir() / name, ignore_errors=True)
         for child in temp_dir().iterdir():
