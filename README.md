@@ -5,13 +5,8 @@
 <h1 align="center">Remade FFmpeg</h1>
 
 <p align="center">
-  On-device media studio built with Python and Flet — a one-to-one wrap of the
+  A one-to-one wrap of the
   <code>remade-ffmpeg</code> Rust engine through PyO3.
-</p>
-
-<p align="center">
-  <strong>App:</strong> Remade FFmpeg · <strong>Version:</strong> 2.0.0 (build 2) ·
-  <strong>Identity:</strong> ng.kiri.ffmpeg · <strong>Repository:</strong> FFmpeg-rs
 </p>
 
 <p align="center">
@@ -40,9 +35,6 @@
 | :--- | :---: | :--- |
 | 📱 **ARM64** (most phones) | [**remade-ffmpeg-arm64-v8a.apk**](https://github.com/Nwokike/FFmpeg-rs/releases/latest/download/remade-ffmpeg-arm64-v8a.apk) | Modern 64-bit Android devices |
 | 💻 **x86_64** (emulators/Chromebooks) | [**remade-ffmpeg-x86_64.apk**](https://github.com/Nwokike/FFmpeg-rs/releases/latest/download/remade-ffmpeg-x86_64.apk) | Android emulators & Chromebooks |
-
-`armeabi-v7a` is excluded, not silently skipped: `rusty_h265-accel 0.8.0` uses
-`AtomicU64`, which `arm-linux-androideabi` does not provide.
 
 ---
 
@@ -110,9 +102,4 @@ Remade FFmpeg is an independent, unofficial front-end. It is not affiliated with
 endorsed by, or sponsored by the FFmpeg project, Remade FFmpeg, Remade With Rust,
 or Mata Network. FFmpeg is a trademark of Fabrice Bellard.
 
-The engine is `remade-ffmpeg` 0.9.9 (Apache-2.0). This app's source is
-Apache-2.0. License texts and third-party notices ship in `LICENSES/`,
-`THIRD-PARTY-SOURCES.md` and in the app under **Settings → Open-source
-licenses**. H.264/AAC and other codecs may require separate patent licenses;
-see the in-app patent notice. Users are responsible for ensuring their use of
-converted media complies with applicable copyright laws and platform terms.
+
