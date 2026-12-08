@@ -60,7 +60,8 @@ This app's source is licensed under Apache-2.0. It uses Remade FFmpeg
 
 - Remade FFmpeg upstream: https://github.com/Remade-With-Rust/remade_ffmpeg_rs
 - This project: https://github.com/Nwokike/FFmpeg-rs
-- License texts: `LICENSES/` and in-app under Settings → About → Open-source licenses
+- The retired PyAV build is the `v1` history; this is the 2.x rewrite
+- License texts: `LICENSES/` and in-app under Settings → About and support → Open-source licenses
 - Third-party provenance: `THIRD-PARTY-SOURCES.md`
 
 H.264/AAC and other codecs may require separate patent licenses. See the patent

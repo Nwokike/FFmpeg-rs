@@ -7,8 +7,8 @@
 3. `version.json`: `version`, `build_number`, title and notes
 4. Re-run the identity tests.
 
-The app version and the binding version are separate. The app is `0.1.0`; the
-binding is `0.9.9`, matching the engine pin.
+The app version and the binding version are separate. The app is `2.1.0`
+(build 3); the binding is `0.9.9`, matching the engine pin.
 
 ## Artifacts
 

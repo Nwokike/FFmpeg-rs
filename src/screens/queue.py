@@ -128,5 +128,4 @@ def build_queue(controller) -> ft.Control:
 
 
 def _clear(controller) -> None:
-    controller.state.jobs = [job for job in controller.state.jobs if not job.finished]
-    controller.render()
+    controller.clear_finished()

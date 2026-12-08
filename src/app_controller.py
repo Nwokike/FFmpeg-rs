@@ -13,7 +13,7 @@ from app_shell import build_shell
 from core import theme
 from core.state import AppState, JobRecord
 from core.storage_paths import unique_output
-from services import settings_store
+from services import history_store, settings_store
 from services.ad_service import AdService
 from services.command_parser import CommandPlan
 from services.engine_service import EngineService
@@ -34,6 +34,7 @@ class AppController:
         self.jobs = JobQueue(self._run_job, self._jobs_changed)
         self._last_progress_render = 0.0
         self._notified_finished: set[str] = set()
+        self._saved_finished: set[str] = set()
         self._wakelock_on = False
         self.wakelock = ft.Wakelock()
         if self.wakelock not in page.services:
@@ -54,6 +55,12 @@ class AppController:
             "light": ft.ThemeMode.LIGHT,
             "dark": ft.ThemeMode.DARK,
         }.get(self.state.theme_mode, ft.ThemeMode.SYSTEM)
+
+        history = history_store.load()
+        if history:
+            self.state.jobs = history
+            self._notified_finished = {job.id for job in history}
+            self._saved_finished = set(self._notified_finished)
 
         info = self.engine.info()
         self.state.engine_error = info.import_error or ""
@@ -191,8 +198,9 @@ class AppController:
         if not self.state.media_path:
             return
         try:
-            info, _metadata, chapters = await self.engine.async_probe(self.state.media_path)
+            info, metadata, chapters = await self.engine.async_probe(self.state.media_path)
             self.state.probe = info
+            self.state.stream_metadata = metadata
             self.state.chapters = chapters
             try:
                 self.state.streams = await self.engine.async_streams(self.state.media_path)
@@ -227,6 +235,10 @@ class AppController:
                 if job.finished and job.id not in self._notified_finished:
                     self._notified_finished.add(job.id)
                     self.page.run_task(self.notify.finished, job)
+        finished = {job.id for job in self.state.jobs if job.finished}
+        if finished != self._saved_finished:
+            history_store.save(self.state.jobs)
+            self._saved_finished = finished
         if not self.page.controls:
             return
         now = time.monotonic()
@@ -299,6 +311,12 @@ class AppController:
         if cell is not None and self.state.jobs:
             cell["job_id"] = self.state.jobs[0].id
         self.state.pending_plan = None
+
+    def clear_finished(self) -> None:
+        self.state.jobs = [job for job in self.state.jobs if not job.finished]
+        history_store.save(self.state.jobs)
+        self._saved_finished = set()
+        self.render()
 
     def cancel_job(self, job_id: str) -> None:
         if not self.jobs.cancel(job_id):

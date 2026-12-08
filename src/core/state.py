@@ -45,6 +45,7 @@ class AppState:
     media_path: str | None = None
     probe: object | None = None
     streams: list = field(default_factory=list)
+    stream_metadata: list = field(default_factory=list)
     chapters: list = field(default_factory=list)
     targets: object | None = None
     selected_target: str | None = None

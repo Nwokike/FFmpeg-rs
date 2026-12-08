@@ -60,11 +60,43 @@ def _format_rows(controller) -> list[ft.Control]:
     return rows
 
 
+def _matrix_rows(controller) -> list[ft.Control]:
+    page = controller.page
+    rows: list[ft.Control] = []
+    for support in controller.engine.matrix():
+        modes = []
+        if support.can_read:
+            modes.append("read")
+        if support.can_write:
+            modes.append("write")
+        rows.append(
+            ft.ListTile(
+                dense=True,
+                content_padding=0,
+                title=ft.Text(
+                    support.format,
+                    size=tokens.FONT_SM,
+                    color=theme.text(page),
+                ),
+                subtitle=ft.Text(
+                    f"{' / '.join(modes) or 'none'} · "
+                    f"video {len(support.video)} · audio {len(support.audio)} · "
+                    f"subtitle {len(support.subtitle)}"
+                    + (" · still image" if support.still_image else ""),
+                    size=tokens.FONT_XS,
+                    color=theme.text_dim(page),
+                ),
+            )
+        )
+    return rows
+
+
 def build_catalog(controller) -> ft.Control:
     page = controller.page
     codecs = controller.engine.codecs()
     formats = controller.engine.formats()
     extensions = controller.engine.readable_extensions()
+    matrix = controller.engine.matrix()
     controls: list[ft.Control] = [
         ft.Text(
             "Catalog",
@@ -98,6 +130,17 @@ def build_catalog(controller) -> ft.Control:
                     weight=ft.FontWeight.BOLD,
                 ),
                 controls=[ft.Column(controls=_format_rows(controller), spacing=0)],
+            ),
+        ),
+        card(
+            page,
+            ft.ExpansionTile(
+                title=ft.Text(
+                    f"Conversion matrix ({len(matrix)})",
+                    size=tokens.FONT_SM,
+                    weight=ft.FontWeight.BOLD,
+                ),
+                controls=[ft.Column(controls=_matrix_rows(controller), spacing=0)],
             ),
         ),
         section(page, "Readable extensions"),

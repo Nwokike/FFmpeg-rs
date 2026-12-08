@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import flet as ft
 
 from core import theme, tokens
@@ -125,6 +127,56 @@ def _engine_strip(controller) -> ft.Control:
         padding=ft.Padding.symmetric(horizontal=tokens.SPACE_MD, vertical=tokens.SPACE_XS),
         bgcolor=theme.surface_alt(page),
         border=ft.Border.only(bottom=ft.BorderSide(1, theme.border(page))),
+    )
+
+
+def _running_banner(controller) -> ft.Control:
+    running = next((job for job in controller.state.jobs if job.running), None)
+    if running is None:
+        return ft.Container(height=0)
+    page = controller.page
+    progress = (
+        ft.ProgressBar(value=running.progress, color=theme.primary(page), expand=True)
+        if running.progress is not None
+        else ft.ProgressBar(color=theme.primary(page), expand=True)
+    )
+    controls: list[ft.Control] = [
+        ft.Icon(ft.Icons.SYNC_ROUNDED, size=tokens.ICON_SM, color=theme.primary(page)),
+        ft.Column(
+            controls=[
+                ft.Text(
+                    f"{running.op}: {Path(running.output_path).name}",
+                    size=tokens.FONT_SM,
+                    color=theme.text(page),
+                    max_lines=1,
+                    overflow=ft.TextOverflow.ELLIPSIS,
+                ),
+                progress,
+            ],
+            spacing=2,
+            expand=True,
+        ),
+    ]
+    if running.cancellable:
+        controls.append(
+            ft.IconButton(
+                icon=ft.Icons.CLOSE_ROUNDED,
+                icon_size=tokens.ICON_SM,
+                tooltip="Cancel",
+                on_click=lambda _e: controller.cancel_job(running.id),
+            )
+        )
+    return ft.Container(
+        content=ft.Row(
+            controls=controls,
+            spacing=tokens.SPACE_SM,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        ),
+        padding=ft.Padding.symmetric(horizontal=tokens.SPACE_MD, vertical=tokens.SPACE_XS),
+        bgcolor=ft.Colors.with_opacity(tokens.OPACITY_LIGHT, theme.primary(page)),
+        border=ft.Border.only(bottom=ft.BorderSide(1, theme.border(page))),
+        ink=True,
+        on_click=lambda _e: controller.select_tab(2),
     )
 
 
@@ -288,6 +340,7 @@ def build_shell(controller) -> ft.Control:
             controls=[
                 _header(controller),
                 _engine_strip(controller),
+                _running_banner(controller),
                 body,
             ],
             spacing=0,

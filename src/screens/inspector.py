@@ -126,6 +126,28 @@ def build_inspector(controller) -> ft.Control:
     ]
     for index, stream in enumerate(streams):
         controls.append(_stream_card(page, index, stream))
+    for index, metadata in enumerate(st.stream_metadata):
+        items = metadata.items()
+        if not items:
+            continue
+        controls.append(section(page, f"Stream {index} metadata"))
+        controls.append(
+            card(
+                page,
+                ft.Column(
+                    controls=[
+                        ft.Text(
+                            f"{key}: {value}",
+                            size=tokens.FONT_XS,
+                            color=theme.text_dim(page),
+                            selectable=True,
+                        )
+                        for key, value in items
+                    ],
+                    spacing=tokens.SPACE_XS,
+                ),
+            )
+        )
     if st.chapters:
         controls.append(section(page, "Chapters"))
         for chapter in st.chapters:
