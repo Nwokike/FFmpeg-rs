@@ -191,6 +191,9 @@ def _preview(controller, job) -> None:
                         playlist=[VideoMedia(str(path))],
                         autoplay=False,
                         fit=ft.BoxFit.CONTAIN,
+                        on_error=lambda event: controller.show_snack(
+                            f"Preview failed: {getattr(event, 'data', event)}"
+                        ),
                     ),
                     height=280,
                     border_radius=tokens.RADIUS_MD,
@@ -225,10 +228,16 @@ def _preview(controller, job) -> None:
                 color=theme.text_dim(page),
             )
 
+            async def play_audio_task() -> None:
+                try:
+                    await audio.play()
+                except Exception as exc:
+                    controller.show_snack(f"Audio preview failed: {exc}")
+
             def play_audio(_event=None) -> None:
                 audio_status.value = "Playing…"
                 page.update()
-                page.run_task(audio.play)
+                page.run_task(play_audio_task)
 
             def pause_audio(_event=None) -> None:
                 audio_status.value = "Paused"
