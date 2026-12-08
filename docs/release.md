@@ -35,7 +35,17 @@ alignment. The Rust dependency inventory is generated from
 Apache-2.0 has no written-offer requirement. The source-availability statement
 still gives the repository tree and release URL and the three-year commitment.
 
+## Tag
+
+The retired v2.0.0 tag was the unpublished attempt. After the pre-ship verifier
+is green, move it to the release commit:
+
+```sh
+git tag -f -a v2.0.0 -m "Remade FFmpeg 2.0.0"
+git push origin refs/tags/v2.0.0 --force
+```
+
 ## Later
 
-The full studio, ads, update feed and AAB are added after the verification APK
-passes. They use the same wheel and the same pinned engine.
+The AAB/Play upload remains a separate release step. The studio, ads, update
+feed and signed per-ABI APKs use the same wheel and the same pinned engine.

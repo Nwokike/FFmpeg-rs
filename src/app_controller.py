@@ -46,6 +46,7 @@ class AppController:
         self._active_ids: set[str] = set()
         self._console_plans: dict[str, CommandPlan] = {}
         self._wakelock_on = False
+        self._ads_started = False
         self.wakelock = ft.Wakelock()
         if self.wakelock not in page.services:
             page.services.append(self.wakelock)
@@ -93,8 +94,9 @@ class AppController:
             self.jobs.start()
         except RuntimeError:
             page.run_task(self._start_jobs)
-        page.run_task(self._prepare_ads)
-        page.run_task(self.notify.request_permission)
+        if self.state.onboarding_done:
+            page.run_task(self._prepare_ads)
+            page.run_task(self.notify.request_permission)
         page.run_task(self._startup_update_check)
 
     def _recover_interrupted(self) -> None:
@@ -152,6 +154,9 @@ class AppController:
         show_update_dialog(self, self.state.update_data if self.state.update_available else None)
 
     async def _prepare_ads(self) -> None:
+        if self._ads_started:
+            return
+        self._ads_started = True
         await self.ads.gather_consent()
         await self.ads.preload()
         if self.page.controls:
@@ -249,6 +254,8 @@ class AppController:
     def complete_onboarding(self) -> None:
         self.state.onboarding_done = True
         self._save_settings()
+        self.page.run_task(self._prepare_ads)
+        self.page.run_task(self.notify.request_permission)
         self.render()
 
     def _save_settings(self) -> None:
