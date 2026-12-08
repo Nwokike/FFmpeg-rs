@@ -34,7 +34,7 @@ name = "flet"
 
 [tool.flet.android]
 bundle_id = "ng.kiri.remadeffmpeg"
-target_arch = ["arm64-v8a", "armeabi-v7a", "x86_64"]
+target_arch = ["arm64-v8a", "x86_64"]
 split_per_abi = true
 legacy_packaging = true
 

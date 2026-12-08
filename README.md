@@ -16,6 +16,16 @@ Verification build in progress. The first artifact is an APK that imports the
 PyO3 module and runs a real WAV probe/transcode self-test on the device. The full
 studio UI follows after that passes.
 
+## Android ABIs
+
+Built for `arm64-v8a` and `x86_64`.
+
+`armeabi-v7a` is excluded, not silently skipped: `rusty_h265-accel 0.8.0` uses
+`std::sync::atomic::AtomicU64`, which `arm-linux-androideabi` does not provide.
+The choice is to ship the two ABIs that compile rather than patch or fork the
+engine or remove HEVC support. The exclusion is declared in the Mobile Forge
+recipe and the tests enforce that the app and recipe agree.
+
 ## Structure
 
 ```text

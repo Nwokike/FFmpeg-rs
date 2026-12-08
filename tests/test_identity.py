@@ -41,12 +41,14 @@ def test_engine_pin_is_exact_everywhere() -> None:
     assert 'version: "0.9.9"' in recipe
 
 
-def test_all_three_android_abis_are_built() -> None:
+def test_android_abis_match_the_recipe_exclusion() -> None:
     root = _pyproject(ROOT / "pyproject.toml")
     android = root["tool"]["flet"]["android"]
+    recipe = (ROOT / "recipes" / "remade-ffmpeg-pyo3" / "meta.yaml").read_text(encoding="utf-8")
 
-    assert android["target_arch"] == ["arm64-v8a", "armeabi-v7a", "x86_64"]
+    assert android["target_arch"] == ["arm64-v8a", "x86_64"]
     assert android["split_per_abi"] is True
+    assert "excluded_arches: [armeabi-v7a]" in recipe
 
 
 def test_license_texts_are_shipped_in_both_places() -> None:

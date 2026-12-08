@@ -63,4 +63,12 @@ The quality job runs the same set before any wheel or APK job.
 - Flet 1.1.4, Flet CLI 1.1.4
 - Mobile Forge pinned in the workflow
 - Android NDK r27d, Rust targets `aarch64-linux-android`,
-  `arm-linux-androideabi`, `x86_64-linux-android`
+  `x86_64-linux-android`
+
+## Excluded ABI
+
+`armeabi-v7a` is excluded in `recipes/remade-ffmpeg-pyo3/meta.yaml`.
+`rusty_h265-accel 0.8.0` uses `std::sync::atomic::AtomicU64`, which 32-bit ARM
+does not provide. The app targets `arm64-v8a` and `x86_64`; both the recipe and
+the tests enforce that agreement. Re-adding 32-bit requires an upstream engine
+fix, not a local patch.

@@ -52,9 +52,10 @@ report.
 
 - Desktop/`.venv`: `uv` reads `[tool.uv.sources] remade-ffmpeg-pyo3 = { path =
   "native" }` and calls maturin through PEP 517.
-- Android: Mobile Forge builds the cp314 wheel for `arm64-v8a`, `armeabi-v7a`
-  and `x86_64`; CI passes the wheel directory through `PIP_FIND_LINKS`; Flet's
-  pip step installs the matching `android_24_<abi>` tag.
+- Android: Mobile Forge builds `arm64-v8a` and `x86_64`; CI passes the wheel
+  directory through `PIP_FIND_LINKS`; Flet's pip step installs the matching
+  `android_24_<abi>` tag. `armeabi-v7a` is excluded upstream: `rusty_h265-accel
+  0.8.0` needs `AtomicU64`, absent on 32-bit ARM.
 
 The Mobile Forge recipe currently feeds the builder a local HTTP source archive
 because `source: {path: ...}` is documented in its schema but not implemented on

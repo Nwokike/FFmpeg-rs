@@ -78,7 +78,9 @@ def _rust_packages() -> list[dict]:
             text=True,
             cwd=ROOT,
         )
-    except OSError, subprocess.CalledProcessError:
+    except OSError:
+        return []
+    except subprocess.CalledProcessError:
         return []
     data = json.loads(result.stdout)
     packages = []

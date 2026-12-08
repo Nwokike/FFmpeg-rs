@@ -24,7 +24,7 @@ date. Source requests: contact@nwokike.ng
 
 | Artifact | Python | ABIs | License |
 |---|---|---|---|
-| remade-ffmpeg-pyo3 | 3.14 (cp314) | arm64-v8a, armeabi-v7a, x86_64 | Apache-2.0 |
+| remade-ffmpeg-pyo3 | 3.14 (cp314) | arm64-v8a, x86_64 | Apache-2.0 |
 
 ## Python dependencies
 

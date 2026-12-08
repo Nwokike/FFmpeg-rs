@@ -1,6 +1,9 @@
 package:
   name: remade-ffmpeg-pyo3
   version: "0.9.9"
+  # rusty_h265-accel 0.8.0 uses AtomicU64; arm-linux-androideabi has no
+  # 64-bit atomics. Do not re-add until the engine fixes it upstream.
+  excluded_arches: [armeabi-v7a]
 
 # Mobile Forge's schema documents `source: {path: ...}` but `main` does not
 # implement it yet (verified 2026-12-08). CI serves this sdist from a local

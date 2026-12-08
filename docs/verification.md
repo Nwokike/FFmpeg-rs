@@ -26,8 +26,12 @@ Download the APK matching the phone:
 | Phone CPU | APK |
 |---|---|
 | Almost all modern phones | `arm64-v8a` |
-| Older 32-bit phones | `armeabi-v7a` |
 | x86_64 emulators / rare devices | `x86_64` |
+
+`armeabi-v7a` is not built. It is excluded in the Mobile Forge recipe because
+`rusty_h265-accel 0.8.0` needs `AtomicU64`, which `arm-linux-androideabi` does
+not provide. Patching the engine or dropping HEVC to keep 32-bit would be worse
+than shipping the two ABIs that compile.
 
 The APK is signed with a CI verification key, not the Play key. Uninstall any
 earlier build with the same bundle id (`ng.kiri.remadeffmpeg`) before installing.

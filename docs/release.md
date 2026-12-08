@@ -14,8 +14,8 @@ binding is `0.9.9`, matching the engine pin.
 
 CI produces:
 
-- `remade-ffmpeg-wheels`: cp314 Android wheels for all three ABIs
-- `remade-ffmpeg-apk`: one APK per ABI
+- `remade-ffmpeg-wheels`: cp314 Android wheels for `arm64-v8a` and `x86_64`
+- `remade-ffmpeg-apk`: one APK per built ABI
 - `remade-ffmpeg-sources`: generated `THIRD-PARTY-SOURCES.md`
 
 Every APK is checked for the `libremade_ffmpeg` extension and 16 KB ELF
