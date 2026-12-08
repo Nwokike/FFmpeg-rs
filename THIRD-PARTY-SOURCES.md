@@ -1,4 +1,4 @@
-# Third-Party Sources — Remade FFmpeg v0.1.0 (Build 1)
+# Third-Party Sources — Remade FFmpeg v2.1.0 (Build 3)
 
 This application uses Remade FFmpeg under the Apache License 2.0.
 
@@ -7,18 +7,15 @@ This application uses Remade FFmpeg under the Apache License 2.0.
 Complete source for this application, its PyO3 bindings, the Mobile Forge
 recipe and build scripts is available at:
 
-- Tree: https://github.com/Nwokike/remade-ffmpeg/tree/v0.1.0/
-- Releases: https://github.com/Nwokike/remade-ffmpeg/releases/latest
-
-This material remains available for at least three years from each release
-date. Source requests: contact@nwokike.ng
+- Tree: https://github.com/Nwokike/FFmpeg-rs/tree/v2.1.0/
+- Releases: https://github.com/Nwokike/FFmpeg-rs/releases/latest
 
 ## Engine
 
 | Component | Version | License | Upstream |
 |---|---|---|---|
 | Remade FFmpeg (`remade-ffmpeg`, library `rff`) | 0.9.9 | Apache-2.0 | https://github.com/Remade-With-Rust/remade_ffmpeg_rs |
-| PyO3 bindings (`remade-ffmpeg-pyo3`) | 0.9.9 | Apache-2.0 | https://github.com/Nwokike/remade-ffmpeg |
+| PyO3 bindings (`remade-ffmpeg-pyo3`) | 0.9.9 | Apache-2.0 | https://github.com/Nwokike/FFmpeg-rs |
 
 ## Native Android wheel
 
@@ -32,6 +29,7 @@ date. Source requests: contact@nwokike.ng
 |---|---|---|---|
 | flet | flet==1.1.4 | - | See package metadata |
 | flet-ads | flet-ads==1.1.4 | - | See package metadata |
+| flet-notifications | flet-notifications==1.1.4 | - | See package metadata |
 | remade-ffmpeg-pyo3 | remade-ffmpeg-pyo3==0.9.9 | - | See package metadata |
 
 ## Rust dependencies

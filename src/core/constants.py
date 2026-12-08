@@ -6,8 +6,8 @@ import os
 import tempfile
 
 APP_NAME = "Remade FFmpeg"
-APP_VERSION = "0.1.0"
-APP_BUILD_NUMBER = 1
+APP_VERSION = "2.1.0"
+APP_BUILD_NUMBER = 3
 ORG = "ng.kiri"
 COMPANY = "Kiri Research Labs"
 BUNDLE_ID = "ng.kiri.ffmpeg"
@@ -15,10 +15,9 @@ BUNDLE_ID = "ng.kiri.ffmpeg"
 ENGINE_DISTRIBUTION = "remade-ffmpeg-pyo3"
 ENGINE_VERSION = "0.9.9"
 ENGINE_UPSTREAM = "https://github.com/Remade-With-Rust/remade_ffmpeg_rs"
-GITHUB_REPO = "https://github.com/Nwokike/remade-ffmpeg"
+GITHUB_REPO = "https://github.com/Nwokike/FFmpeg-rs"
 GITHUB_RELEASES = f"{GITHUB_REPO}/releases/latest"
 PLAY_STORE = "https://play.google.com/store/apps/details?id=ng.kiri.ffmpeg"
-CONTACT_EMAIL = "contact@nwokike.ng"
 
 # The old FFmpeg AV app is retired; this app takes its identity and AdMob app.
 ADMOB_APP_ID = "ca-app-pub-5679949845754640~8554716742"

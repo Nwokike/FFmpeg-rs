@@ -95,6 +95,15 @@ def warn(page: ft.Page | None = None) -> str:
     return DANGER_RED if is_light(page) else "#FFB4AB"
 
 
+def pill_button_style() -> ft.ButtonStyle:
+    return ft.ButtonStyle(
+        shape=ft.RoundedRectangleBorder(radius=999),
+        padding=ft.Padding(14, 0, 14, 0),
+        visual_density=ft.VisualDensity.COMPACT,
+        icon_size=18,
+    )
+
+
 def build_theme() -> tuple[ft.Theme, ft.Theme]:
     """Light and dark themes with explicit Material 3 surface roles."""
 
@@ -133,6 +142,9 @@ def build_theme() -> tuple[ft.Theme, ft.Theme]:
             PRIMARY_CONTAINER_LIGHT,
         ),
         font_family=FONT_FAMILY,
+        filled_button_theme=ft.FilledButtonTheme(style=pill_button_style()),
+        outlined_button_theme=ft.OutlinedButtonTheme(style=pill_button_style()),
+        text_button_theme=ft.TextButtonTheme(style=pill_button_style()),
     )
     dark = ft.Theme(
         color_scheme_seed=PRIMARY,
@@ -145,5 +157,8 @@ def build_theme() -> tuple[ft.Theme, ft.Theme]:
             PRIMARY_CONTAINER_DARK,
         ),
         font_family=FONT_FAMILY,
+        filled_button_theme=ft.FilledButtonTheme(style=pill_button_style()),
+        outlined_button_theme=ft.OutlinedButtonTheme(style=pill_button_style()),
+        text_button_theme=ft.TextButtonTheme(style=pill_button_style()),
     )
     return light, dark

@@ -5,7 +5,7 @@ edition = "2021"
 rust-version = "1.85"
 description = "PyO3 bindings for the Remade With Rust FFmpeg engine"
 license = "Apache-2.0"
-repository = "https://github.com/Nwokike/remade-ffmpeg"
+repository = "https://github.com/Nwokike/FFmpeg-rs"
 
 [lib]
 name = "remade_ffmpeg"

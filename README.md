@@ -59,7 +59,7 @@ This app's source is licensed under Apache-2.0. It uses Remade FFmpeg
 (Apache-2.0) by Remade With Rust / Mata Network.
 
 - Remade FFmpeg upstream: https://github.com/Remade-With-Rust/remade_ffmpeg_rs
-- This project: https://github.com/Nwokike/remade-ffmpeg
+- This project: https://github.com/Nwokike/FFmpeg-rs
 - License texts: `LICENSES/` and in-app under Settings → About → Open-source licenses
 - Third-party provenance: `THIRD-PARTY-SOURCES.md`
 

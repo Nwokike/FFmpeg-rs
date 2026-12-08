@@ -62,7 +62,6 @@ def _tile(controller, key: str, name: str, desc: str, icon: str) -> ft.Control:
         border=ft.Border.all(1, theme.border(page)),
         border_radius=tokens.RADIUS_LG,
         ink=enabled,
-        opacity=1.0 if enabled else 0.55,
         on_click=open_tool,
     )
 

@@ -1,6 +1,6 @@
 [project]
 name = "remade-ffmpeg"
-version = "0.1.0"
+version = "2.1.0"
 description = "A Flet studio for the Remade With Rust FFmpeg engine"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -8,6 +8,7 @@ license = { text = "Apache-2.0" }
 dependencies = [
   "flet==1.1.4",
   "flet-ads==1.1.4",
+  "flet-notifications==1.1.4",
   "remade-ffmpeg-pyo3==0.9.9",
 ]
 
@@ -24,7 +25,7 @@ remade-ffmpeg-pyo3 = { path = "native" }
 org = "ng.kiri"
 product = "Remade FFmpeg"
 company = "Kiri Research Labs"
-build_number = 1
+build_number = 3
 icon = "src/assets/icon.png"
 
 [tool.flet.app]
@@ -51,6 +52,17 @@ res_dir = "android_res"
 [tool.flet.android.permission]
 "android.permission.INTERNET" = true
 "android.permission.ACCESS_NETWORK_STATE" = true
+"android.permission.WAKE_LOCK" = true
+"android.permission.POST_NOTIFICATIONS" = true
+"android.permission.FOREGROUND_SERVICE" = true
+"android.permission.FOREGROUND_SERVICE_SPECIAL_USE" = true
+
+[tool.flet.android.service."com.dexterous.flutterlocalnotifications.ForegroundService"]
+exported = false
+foregroundServiceType = "specialUse"
+
+[tool.flet.android.service."com.dexterous.flutterlocalnotifications.ForegroundService".property]
+"android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" = "Media conversion jobs keep running in the background until they finish or are cancelled"
 
 [dependency-groups]
 dev = [

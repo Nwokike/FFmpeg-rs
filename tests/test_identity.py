@@ -23,8 +23,8 @@ def test_app_version_and_build_are_consistent() -> None:
     native = _pyproject(ROOT / "native" / "pyproject.toml")
     feed = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))
 
-    assert root["project"]["version"] == feed["version"] == "0.1.0"
-    assert root["tool"]["flet"]["build_number"] == feed["build_number"] == 1
+    assert root["project"]["version"] == feed["version"] == "2.1.0"
+    assert root["tool"]["flet"]["build_number"] == feed["build_number"] == 3
     assert native["project"]["version"] == "0.9.9"
 
 

@@ -14,7 +14,6 @@ from core.constants import (
     APP_BUILD_NUMBER,
     APP_NAME,
     APP_VERSION,
-    CONTACT_EMAIL,
     DISCLAIMER,
     ENGINE_DISTRIBUTION,
     ENGINE_UPSTREAM,
@@ -85,20 +84,12 @@ def licenses_view(page: ft.Page) -> ft.Control:
         _section(page, "Source availability"),
         ft.Text(
             "The complete source for this application, its PyO3 bindings, the "
-            "Mobile Forge recipe and the build scripts is available at the "
-            "repository and release links below. It remains available for at "
-            "least three years from each release date.",
+            "Mobile Forge recipe and the build scripts is available at:",
             size=tokens.FONT_XS,
             color=theme.text_dim(page),
         ),
         _link(page, f"{GITHUB_REPO}/tree/v{APP_VERSION}"),
         _link(page, GITHUB_RELEASES),
-        ft.Text(
-            f"Source requests: {CONTACT_EMAIL}",
-            size=tokens.FONT_XS,
-            color=theme.text_dim(page),
-            selectable=True,
-        ),
         ft.Divider(height=1, color=theme.border(page)),
         _section(page, "Patent notice"),
         ft.Text(
