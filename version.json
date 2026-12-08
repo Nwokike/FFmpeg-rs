@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "type": "update",
   "title": "Remade FFmpeg 0.1.0",
-  "release_notes": "- PyO3 bindings for remade-ffmpeg 0.9.9, loaded in-process on Android and desktop\n- Engine verification screen: engine version, codec/container counts, and a WAV probe/transcode self-test\n- cp314 wheels and APKs for arm64-v8a and x86_64; armeabi-v7a is excluded because rusty_h265-accel 0.8.0 needs AtomicU64 on 32-bit ARM\n- Full Flet studio follows after the phone verification passes",
+  "release_notes": "- Full Flet studio for the remade-ffmpeg 0.9.9 engine: Home, Inspector, Convert, Remux, Trim, Filters, Targets, Catalog, Console, Queue and Settings\n- PyO3 engine runs in-process on Android and desktop; no subprocess and no CLI wrapper\n- Console maps FFmpeg syntax to the engine and refuses unsupported flags with the exact list\n- Remux has real progress and cancellation; transcode is indeterminate in engine 0.9.9\n- cp314 wheels and APKs for arm64-v8a and x86_64; armeabi-v7a is excluded because rusty_h265-accel 0.8.0 needs AtomicU64 on 32-bit ARM\n- App identity is ng.kiri.ffmpeg; the retired FFmpeg AV app is replaced",
   "mandatory": false,
   "github_url": "https://github.com/Nwokike/remade-ffmpeg/releases/latest",
   "playstore_url": "https://play.google.com/store/apps/details?id=ng.kiri.ffmpeg"
