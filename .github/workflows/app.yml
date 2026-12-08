@@ -80,6 +80,7 @@ jobs:
       - name: Build the desktop wheel
         run: maturin build --release --manifest-path native/Cargo.toml --out dist -i python
       - name: Show wheel
+        shell: bash
         run: ls -lh dist
       - name: Upload wheel
         uses: actions/upload-artifact@v4
