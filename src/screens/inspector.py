@@ -6,7 +6,7 @@ from pathlib import Path
 
 import flet as ft
 
-from components.ui import card, chip, empty, fmt_bytes, fmt_duration, section
+from components.ui import card, chip, empty, fmt_bytes, section
 from core import theme, tokens
 
 
@@ -16,19 +16,10 @@ def _stream_card(page: ft.Page, index: int, stream) -> ft.Control:
     facts: list[ft.Control] = [chip(page, media), chip(page, codec)]
     if getattr(stream, "width", 0) or getattr(stream, "height", 0):
         facts.append(chip(page, f"{stream.width}x{stream.height}"))
-    if getattr(stream, "pixel_format", None):
-        facts.append(chip(page, str(stream.pixel_format)))
     if getattr(stream, "sample_rate", 0):
         facts.append(chip(page, f"{stream.sample_rate} Hz"))
     if getattr(stream, "channels", 0):
         facts.append(chip(page, f"{stream.channels} ch"))
-    if getattr(stream, "language", None):
-        facts.append(chip(page, str(stream.language)))
-    if getattr(stream, "name", None):
-        facts.append(chip(page, str(stream.name)))
-    disposition = getattr(stream, "disposition", None)
-    if disposition and getattr(disposition, "default", None):
-        facts.append(chip(page, "default", theme.ok(page)))
     return card(
         page,
         ft.Column(
@@ -43,7 +34,7 @@ def _stream_card(page: ft.Page, index: int, stream) -> ft.Control:
                         ),
                         ft.Container(expand=True),
                         ft.Text(
-                            f"duration {fmt_duration(getattr(stream, 'duration', None))}",
+                            str(getattr(stream, "time_base", "") or ""),
                             size=tokens.FONT_XS,
                             color=theme.text_dim(page),
                         ),

@@ -54,16 +54,12 @@ def build_filters(controller) -> ft.Control:
         return empty(
             page, "Engine unavailable", st.engine_error or "remade_ffmpeg is not installed."
         )
-    targets = [
-        target
-        for target in target_helpers.target_list(controller)
-        if target_helpers.carries_all(target)
-    ]
+    targets = target_helpers.target_list(controller)
     if not targets:
         return empty(
             page,
             "No filter target",
-            "Every container the engine reports would drop a stream from this file.",
+            "The engine did not report a writable target for this file.",
         )
     default = target_helpers.default_target(controller, targets)
     default_index = targets.index(default) if default in targets else 0
@@ -125,6 +121,17 @@ def build_filters(controller) -> ft.Control:
         ],
     )
 
+    target_note = ft.Text("", size=tokens.FONT_XS, color=theme.text_dim(page))
+
+    def update_target_note() -> None:
+        drops = target_helpers.dropped_stream_types(selected_target())
+        target_note.value = f"Engine drops: {', '.join(drops)}" if drops else ""
+        target_note.color = theme.warn(page) if drops else theme.text_dim(page)
+        try:
+            target_note.update()
+        except Exception:
+            pass
+
     def choose_target(event) -> None:
         selected["index"] = int(event.control.value)
         st.draft["filter_target_index"] = event.control.value
@@ -134,9 +141,11 @@ def build_filters(controller) -> ft.Control:
             available = {option.key for option in dropdown.options}
             if codec in available:
                 dropdown.value = codec
+        update_target_note()
         page.update()
 
     container.on_select = choose_target
+    update_target_note()
     status = ft.Text("", size=tokens.FONT_SM, color=theme.text_dim(page))
     video_map = dict(_VIDEO_PRESETS)
     audio_map = dict(_AUDIO_PRESETS)
@@ -197,6 +206,7 @@ def build_filters(controller) -> ft.Control:
                         else None,
                         video_filters=video_chain or None,
                         audio_filters=audio_chain or None,
+                        disabled=target_helpers.dropped_stream_types(target),
                         overwrite=True,
                     )
                 ],
@@ -229,6 +239,7 @@ def build_filters(controller) -> ft.Control:
                             "Only rff-filter's implemented filters are offered.",
                         ),
                         container,
+                        target_note,
                         video_preset,
                         video_custom,
                         video_codec,

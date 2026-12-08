@@ -90,7 +90,11 @@ class MediaIOService:
                 return None
             destination = downloads / name
             if destination.exists():
-                destination = downloads / f"{destination.stem} (2){destination.suffix}"
+                for index in range(2, 10_000):
+                    candidate = downloads / f"{destination.stem} ({index}){destination.suffix}"
+                    if not candidate.exists():
+                        destination = candidate
+                        break
             await asyncio.to_thread(shutil.copy2, src, destination)
             return str(destination)
         except OSError:

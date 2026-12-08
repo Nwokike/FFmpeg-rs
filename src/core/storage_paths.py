@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import tempfile
 from pathlib import Path
@@ -55,7 +56,9 @@ def unique_output(stem: str, suffix: str) -> Path:
 
 
 def cache_bytes(name: str, data: bytes) -> Path:
-    path = cache_dir() / "picked" / name
+    original = Path(name)
+    digest = hashlib.sha256(data).hexdigest()[:10]
+    path = cache_dir() / "picked" / f"{original.stem}-{digest}{original.suffix or '.bin'}"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
     return path

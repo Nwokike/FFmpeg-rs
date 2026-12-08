@@ -428,6 +428,44 @@ def parse_command(command: str, *, engine=None) -> CommandPlan:
         and not format_options
         and len(inputs) == 1
     )
+    if remux and engine is not None:
+        # A pure-copy command still has to respect the container's stream
+        # plan. If the engine says MP4 drops subtitles, disable them instead
+        # of sending the job through RemuxJob and failing at the muxer.
+        try:
+            plan = engine.targets(inputs[0])
+            suffix = Path(output).suffix.lstrip(".").lower()
+            target = next(
+                (
+                    item
+                    for item in plan.targets
+                    if item.fidelity == "copy"
+                    and (
+                        item.format == format_name
+                        or item.extension == suffix
+                        or suffix in item.extensions
+                    )
+                ),
+                None,
+            )
+            if target is not None:
+                drops = []
+                for stream in target.streams:
+                    if getattr(stream, "action", "") == "drop":
+                        media = str(getattr(stream, "media_type", ""))
+                        if media and media not in drops:
+                            drops.append(media)
+                if drops:
+                    disabled.extend(drops)
+                    remux = False
+                    notes.append(
+                        "container drops "
+                        + ", ".join(drops)
+                        + "; using stream copy through transcode"
+                    )
+        except Exception:
+            pass
+
     if remux:
         notes.append("stream copy with real progress and cancellation")
     elif video_codec == "copy" or audio_codec == "copy":
