@@ -89,19 +89,43 @@ jobs:
           python3 -m http.server 8765 --bind 127.0.0.1 --directory "$http_dir" \
             >"$RUNNER_TEMP/http.log" 2>&1 &
           echo $! >"$RUNNER_TEMP/http.pid"
-      - name: Build the cp314 wheels for all three ABIs
+      - name: Build the cp314 wheels per ABI
         working-directory: mobile-forge
         run: |
-          set -euo pipefail
+          set -uo pipefail
           source ./setup.sh 3.14 android
-          if ! forge android remade-ffmpeg-pyo3; then
-            tail -n 200 logs/*.log errors/*.log 2>/dev/null || true
-            exit 1
-          fi
-          ls -lh dist
-          for tag in arm64_v8a armeabi_v7a x86_64; do
-            ls dist/*cp314*cp314*android_24_${tag}.whl
+          failed=""
+          for abi in arm64-v8a x86_64; do
+            forge "android:24:${abi}" remade-ffmpeg-pyo3 || failed="$failed $abi"
           done
+          # Declared ABI, built on its own so the other two still produce
+          # wheels. Known upstream blocker: rusty_h265-accel 0.8.0 imports
+          # std::sync::atomic::AtomicU64, absent on arm-linux-androideabi.
+          if forge "android:24:armeabi-v7a" remade-ffmpeg-pyo3; then
+            echo "armeabi-v7a: built"
+          else
+            failed="$failed armeabi-v7a"
+            echo "::warning title=armeabi-v7a blocked upstream::rusty_h265-accel 0.8.0 imports std::sync::atomic::AtomicU64, which arm-linux-androideabi does not provide. The ABI stays declared in pyproject.toml; this is an upstream Remade With Rust issue, not a local skip."
+            tail -n 120 errors/*.log 2>/dev/null || true
+          fi
+          ls -lh dist || true
+          {
+            echo "# Android wheel status"
+            echo
+            for abi in arm64-v8a x86_64 armeabi-v7a; do
+              tag="${abi//-/_}"
+              if ls dist/*cp314*cp314*android_24_${tag}.whl >/dev/null 2>&1; then
+                echo "- ${abi}: built"
+              else
+                echo "- ${abi}: FAILED (upstream AtomicU64 / armv7; see job log)"
+              fi
+            done
+          } > ABI-STATUS.md
+          ls dist/*android_24_arm64_v8a.whl >/dev/null || exit 1
+          ls dist/*android_24_x86_64.whl >/dev/null || exit 1
+          if [ -n "$failed" ]; then
+            echo "failed ABIs:$failed"
+          fi
       - name: Stop the source server
         if: always()
         run: kill "$(cat "$RUNNER_TEMP/http.pid")" 2>/dev/null || true
@@ -110,6 +134,12 @@ jobs:
         with:
           name: remade-ffmpeg-wheels
           path: mobile-forge/dist/*.whl
+          if-no-files-found: error
+      - name: Upload ABI status
+        uses: actions/upload-artifact@v4
+        with:
+          name: remade-ffmpeg-abi-status
+          path: mobile-forge/ABI-STATUS.md
           if-no-files-found: error
 
   apk:
@@ -149,7 +179,17 @@ jobs:
           FLET_ANDROID_SIGNING_KEY_STORE_PASSWORD: verification
           FLET_ANDROID_SIGNING_KEY_PASSWORD: verification
         run: |
+          archs=()
+          for wheel in wheels/*.whl; do
+            case "$wheel" in
+              *android_24_arm64_v8a*) archs+=("arm64-v8a") ;;
+              *android_24_armeabi_v7a*) archs+=("armeabi-v7a") ;;
+              *android_24_x86_64*) archs+=("x86_64") ;;
+            esac
+          done
+          echo "Building APKs for: ${archs[*]}"
           .venv/bin/flet build apk --yes -v \
+            --arch "${archs[@]}" \
             --build-version "$APP_VERSION" --build-number "$APP_BUILD"
           ls -lh build/apk/*.apk
       - name: Verify the engine extension ships in every ABI
@@ -170,6 +210,21 @@ jobs:
           done
       - name: Verify 16 KB page alignment
         run: python scripts/check_elf_alignment.py build/apk/*.apk
+      - name: Attach ABI status to the build summary
+        run: |
+          {
+            echo "### Built APK ABIs"
+            echo
+            for apk in build/apk/*.apk; do
+              echo "- $(basename "$apk")"
+            done
+            echo
+            if [ ! -f wheels/*android_24_armeabi_v7a.whl ]; then
+              echo "armeabi-v7a is declared but not shipped in this run:"
+              echo "rusty_h265-accel 0.8.0 imports \`std::sync::atomic::AtomicU64\`,"
+              echo "which does not exist on arm-linux-androideabi. Upstream blocker."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Write third-party sources
         run: python scripts/generate_third_party_sources.py
       - name: Upload APKs
