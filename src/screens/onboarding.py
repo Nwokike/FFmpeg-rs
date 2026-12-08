@@ -37,8 +37,8 @@ def build_onboarding(controller) -> ft.Control:
         ),
         (
             ft.Icons.TUNE_ROUNDED,
-            "Only real capabilities",
-            "Every codec, container and target is read from the engine.",
+            "Direct engine access",
+            "Probe, targets, transcode and remux use the same in-process engine.",
         ),
     )
     return ft.Container(
@@ -49,8 +49,6 @@ def build_onboarding(controller) -> ft.Control:
                     width=tokens.ICON_HERO,
                     height=tokens.ICON_HERO,
                     fit=ft.BoxFit.CONTAIN,
-                    color=None if theme.is_light(page) else theme.WHITE,
-                    color_blend_mode=ft.BlendMode.SRC_IN,
                 ),
                 ft.Text(
                     APP_NAME,

@@ -78,9 +78,10 @@ def test_media_extensions_and_desktop_flavor_are_pinned() -> None:
 
 
 def test_brand_assets_are_present() -> None:
-    for name in ("icon.svg", "icon.png", "icon_android.png"):
+    for name in ("icon.svg", "icon.png"):
         assert (ROOT / "src" / "assets" / name).is_file()
-    assert (ROOT / "android_res" / "drawable-xxxhdpi" / "ic_stat_ffmpeg.png").is_file()
+    for density in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
+        assert (ROOT / "android_res" / f"drawable-{density}" / "ic_stat_ffmpeg.png").is_file()
 
 
 def test_android_abis_match_the_recipe_exclusion() -> None:

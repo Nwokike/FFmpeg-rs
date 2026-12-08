@@ -204,8 +204,20 @@ def _preview(controller, job) -> None:
         except ImportError:
             controls.append(_preview_fallback(page))
         else:
-            audio = Audio(src=str(path), autoplay=False)
-            if audio not in page.services:
+            # flet-audio resolves string sources as app assets/URLs on mobile;
+            # bytes are the reliable path for a cache file.
+            if path.stat().st_size > 64 * 1024 * 1024:
+                controls.append(
+                    ft.Text(
+                        "This audio file is too large for inline preview; use Share to open it.",
+                        size=tokens.FONT_XS,
+                        color=theme.text_dim(page),
+                    )
+                )
+                audio = None
+            else:
+                audio = Audio(src=path.read_bytes(), autoplay=False)
+            if audio is not None and audio not in page.services:
                 page.services.append(audio)
             audio_status = ft.Text(
                 "Ready to play",
@@ -245,61 +257,62 @@ def _preview(controller, job) -> None:
                 except ValueError:
                     pass
 
-            cleanup.append(lambda: page.run_task(release_audio))
-            controls.append(
-                card(
-                    page,
-                    ft.Column(
-                        controls=[
-                            ft.Row(
-                                controls=[
-                                    ft.Icon(
-                                        ft.Icons.AUDIOTRACK_ROUNDED,
-                                        color=theme.primary(page),
-                                    ),
-                                    ft.Column(
-                                        controls=[
-                                            ft.Text(
-                                                path.name,
-                                                size=tokens.FONT_SM,
-                                                color=theme.text(page),
-                                                weight=ft.FontWeight.W_600,
-                                            ),
-                                            audio_status,
-                                        ],
-                                        spacing=0,
-                                        expand=True,
-                                    ),
-                                ],
-                                spacing=tokens.SPACE_SM,
-                            ),
-                            ft.Row(
-                                controls=[
-                                    ft.FilledButton(
-                                        "Play",
-                                        icon=ft.Icons.PLAY_ARROW_ROUNDED,
-                                        on_click=play_audio,
-                                    ),
-                                    ft.OutlinedButton(
-                                        "Pause",
-                                        icon=ft.Icons.PAUSE_ROUNDED,
-                                        on_click=pause_audio,
-                                    ),
-                                    ft.TextButton(
-                                        "Stop",
-                                        icon=ft.Icons.STOP_ROUNDED,
-                                        on_click=stop_audio,
-                                    ),
-                                ],
-                                spacing=tokens.SPACE_SM,
-                                wrap=True,
-                            ),
-                        ],
-                        spacing=tokens.SPACE_SM,
-                    ),
-                    padding=tokens.SPACE_MD,
+            if audio is not None:
+                cleanup.append(lambda: page.run_task(release_audio))
+                controls.append(
+                    card(
+                        page,
+                        ft.Column(
+                            controls=[
+                                ft.Row(
+                                    controls=[
+                                        ft.Icon(
+                                            ft.Icons.AUDIOTRACK_ROUNDED,
+                                            color=theme.primary(page),
+                                        ),
+                                        ft.Column(
+                                            controls=[
+                                                ft.Text(
+                                                    path.name,
+                                                    size=tokens.FONT_SM,
+                                                    color=theme.text(page),
+                                                    weight=ft.FontWeight.W_600,
+                                                ),
+                                                audio_status,
+                                            ],
+                                            spacing=0,
+                                            expand=True,
+                                        ),
+                                    ],
+                                    spacing=tokens.SPACE_SM,
+                                ),
+                                ft.Row(
+                                    controls=[
+                                        ft.FilledButton(
+                                            "Play",
+                                            icon=ft.Icons.PLAY_ARROW_ROUNDED,
+                                            on_click=play_audio,
+                                        ),
+                                        ft.OutlinedButton(
+                                            "Pause",
+                                            icon=ft.Icons.PAUSE_ROUNDED,
+                                            on_click=pause_audio,
+                                        ),
+                                        ft.TextButton(
+                                            "Stop",
+                                            icon=ft.Icons.STOP_ROUNDED,
+                                            on_click=stop_audio,
+                                        ),
+                                    ],
+                                    spacing=tokens.SPACE_SM,
+                                    wrap=True,
+                                ),
+                            ],
+                            spacing=tokens.SPACE_SM,
+                        ),
+                        padding=tokens.SPACE_MD,
+                    )
                 )
-            )
     else:
         controls.append(_preview_fallback(page))
 
@@ -377,20 +390,15 @@ def build_queue(controller) -> ft.Control:
     controls: list[ft.Control] = [
         ft.Row(
             controls=[
-                ft.Text(
-                    "Queue",
-                    size=tokens.FONT_LG,
-                    weight=ft.FontWeight.BOLD,
-                    color=theme.text(page),
-                ),
+                section(page, "Serial engine jobs"),
                 ft.Container(expand=True),
                 ft.TextButton(
                     "Clear finished",
                     on_click=lambda _e: _clear(controller),
                 ),
-            ]
+            ],
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
         ),
-        section(page, "Serial engine jobs"),
         *[_job_card(controller, job) for job in jobs],
         controller.ads.banner("queue"),
     ]

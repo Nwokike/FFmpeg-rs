@@ -38,8 +38,6 @@ def _icon(page: ft.Page, size: int = 32) -> ft.Control:
         width=size,
         height=size,
         fit=ft.BoxFit.CONTAIN,
-        color=theme.WHITE if not theme.is_light(page) else theme.PRIMARY_DARK,
-        color_blend_mode=ft.BlendMode.SRC_IN,
     )
 
 
@@ -311,7 +309,7 @@ def _nav_badge(page: ft.Page, icon: ft.IconData, count: int) -> ft.Control:
         content=ft.Icon(icon),
         label=str(count),
         bgcolor=theme.primary(page),
-        text_color=theme.WHITE,
+        text_color=theme.on_primary(page),
     )
 
 
@@ -382,7 +380,7 @@ def _nav(controller) -> ft.Control:
                                                     str(queue_count),
                                                     size=tokens.FONT_XXS,
                                                     weight=ft.FontWeight.BOLD,
-                                                    color=theme.WHITE,
+                                                    color=theme.on_primary(page),
                                                 ),
                                                 padding=ft.Padding(6, 1, 6, 1),
                                                 border_radius=tokens.RADIUS_PILL,

@@ -99,12 +99,6 @@ def build_catalog(controller) -> ft.Control:
     matrix = controller.engine.matrix()
     controls: list[ft.Control] = [
         ft.Text(
-            "Catalog",
-            size=tokens.FONT_LG,
-            weight=ft.FontWeight.BOLD,
-            color=theme.text(page),
-        ),
-        ft.Text(
             f"{len(codecs)} codecs · {len(formats)} containers · "
             f"{len(extensions)} readable extensions",
             size=tokens.FONT_SM,

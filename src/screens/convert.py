@@ -219,6 +219,10 @@ def build_convert(controller) -> ft.Control:
     format_options = field(page, "Format options", hint="movflags=+faststart,hls_time=6")
     video_options = field(page, "Video codec options", hint="crf=23,preset=medium")
     audio_options = field(page, "Audio codec options", hint="b=128k")
+    for control in (video, audio):
+        control.col = {"xs": 12, "sm": 6}
+    for control in (trim_start, trim_end, frame_rate, max_frames, audio_rate, audio_channels):
+        control.col = {"xs": 12, "sm": 4}
     audio_sample_format = ft.Dropdown(
         label="Audio sample format",
         value="default",
@@ -349,7 +353,11 @@ def build_convert(controller) -> ft.Control:
                 controls=[
                     section(page, "Output"),
                     container,
-                    ft.Row(controls=[video, audio], spacing=tokens.SPACE_SM, wrap=True),
+                    ft.ResponsiveRow(
+                        controls=[video, audio],
+                        spacing=tokens.SPACE_SM,
+                        run_spacing=tokens.SPACE_SM,
+                    ),
                     subtitle,
                     writes,
                     target_notes,
@@ -365,15 +373,15 @@ def build_convert(controller) -> ft.Control:
                     video_filters,
                     audio_filters,
                     complex_filter,
-                    ft.Row(
+                    ft.ResponsiveRow(
                         controls=[trim_start, trim_end, frame_rate],
                         spacing=tokens.SPACE_SM,
-                        wrap=True,
+                        run_spacing=tokens.SPACE_SM,
                     ),
-                    ft.Row(
+                    ft.ResponsiveRow(
                         controls=[max_frames, audio_rate, audio_channels],
                         spacing=tokens.SPACE_SM,
-                        wrap=True,
+                        run_spacing=tokens.SPACE_SM,
                     ),
                     pixel_format,
                 ],

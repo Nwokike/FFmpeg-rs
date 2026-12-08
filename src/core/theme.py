@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import flet as ft
 
-PRIMARY = "#3C8038"
-PRIMARY_DARK = "#2C5F29"
-PRIMARY_LIGHT = "#5BA656"
-PRIMARY_CONTAINER_DARK = "#1E3E1C"
-PRIMARY_CONTAINER_LIGHT = "#E2F4E0"
+PRIMARY = "#00C151"  # exact icon green
+PRIMARY_DARK = "#007A33"  # light-mode controls: 5.48:1 on white
+PRIMARY_LIGHT = "#5BE38C"
+PRIMARY_CONTAINER_DARK = "#0C3A20"
+PRIMARY_CONTAINER_LIGHT = "#D9FBE6"
 
 KIRI_LIGHT_BG = "#FAFAFA"
 KIRI_LIGHT_2 = "#F3F4F6"
@@ -84,7 +84,11 @@ def border(page: ft.Page | None = None) -> str:
 
 
 def primary(page: ft.Page | None = None) -> str:
-    return PRIMARY if is_light(page) else "#7BC477"
+    return PRIMARY_DARK if is_light(page) else PRIMARY
+
+
+def on_primary(page: ft.Page | None = None) -> str:
+    return BLACK if not is_light(page) else WHITE
 
 
 def ok(page: ft.Page | None = None) -> str:
@@ -109,20 +113,22 @@ def build_theme() -> tuple[ft.Theme, ft.Theme]:
 
     def scheme(
         primary_c: str,
+        on_primary_c: str,
         surface_c: str,
         on_surface_c: str,
         muted_c: str,
         outline_c: str,
         error_c: str,
         container_c: str,
+        on_container_c: str,
     ) -> ft.ColorScheme:
         return ft.ColorScheme(
             primary=primary_c,
-            on_primary=WHITE,
+            on_primary=on_primary_c,
             primary_container=container_c,
-            on_primary_container=PRIMARY_DARK if primary_c == PRIMARY else "#A8E0A5",
+            on_primary_container=on_container_c,
             secondary=primary_c,
-            on_secondary=WHITE,
+            on_secondary=on_primary_c,
             surface=surface_c,
             on_surface=on_surface_c,
             surface_container=KIRI_LIGHT_2 if surface_c == WHITE else SURFACE_CARD_DARK,
@@ -137,13 +143,15 @@ def build_theme() -> tuple[ft.Theme, ft.Theme]:
     light = ft.Theme(
         color_scheme_seed=PRIMARY,
         color_scheme=scheme(
-            PRIMARY,
+            PRIMARY_DARK,
+            WHITE,
             WHITE,
             "#111827",
             TEXT_MUTED_LIGHT,
             BORDER_LIGHT,
             DANGER_RED,
             PRIMARY_CONTAINER_LIGHT,
+            "#003917",
         ),
         font_family=FONT_FAMILY,
         filled_button_theme=ft.FilledButtonTheme(style=pill_button_style()),
@@ -153,13 +161,15 @@ def build_theme() -> tuple[ft.Theme, ft.Theme]:
     dark = ft.Theme(
         color_scheme_seed=PRIMARY,
         color_scheme=scheme(
-            "#7BC477",
+            PRIMARY,
+            BLACK,
             KIRI_DARK_2,
             "#F3F4F6",
             TEXT_MUTED_DARK,
             BORDER_DARK,
             "#FFB4AB",
             PRIMARY_CONTAINER_DARK,
+            "#B9FFD0",
         ),
         font_family=FONT_FAMILY,
         filled_button_theme=ft.FilledButtonTheme(style=pill_button_style()),

@@ -39,6 +39,8 @@ RELEASE_NOTES = (
     "Media previews with flet-video and flet-audio; camera and microphone capture "
     "with flet-camera and flet-audio-recorder",
     "House header version/update chip, searchable Help, theme selector and adaptive navigation",
+    "Convert, Remux, Trim and Filters follow the engine's Target stream plans and "
+    "surface every declared drop",
     "PyO3 engine runs in-process on Android and desktop; no subprocess and no CLI wrapper",
     "Remux has real progress and cancellation; transcode is indeterminate in engine 0.9.9",
     "cp314 wheels and APKs for arm64-v8a and x86_64; armeabi-v7a is excluded "

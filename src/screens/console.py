@@ -294,21 +294,10 @@ def build_console(controller) -> ft.Control:
     controls: list[ft.Control] = [
         ft.Row(
             controls=[
-                ft.Column(
-                    controls=[
-                        ft.Text(
-                            "Console",
-                            size=tokens.FONT_LG,
-                            weight=ft.FontWeight.BOLD,
-                            color=theme.text(page),
-                        ),
-                        ft.Text(
-                            "One FFmpeg command per cell. Plan, review, run.",
-                            size=tokens.FONT_XS,
-                            color=theme.text_dim(page),
-                        ),
-                    ],
-                    spacing=0,
+                ft.Text(
+                    "One FFmpeg command per cell. Plan, review, run.",
+                    size=tokens.FONT_XS,
+                    color=theme.text_dim(page),
                     expand=True,
                 ),
                 ft.FilledButton(

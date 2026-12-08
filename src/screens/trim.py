@@ -103,6 +103,9 @@ def build_trim(controller) -> ft.Control:
         ],
     )
 
+    video.col = {"xs": 12, "sm": 6}
+    audio.col = {"xs": 12, "sm": 6}
+
     def choose_target(event) -> None:
         selected["index"] = int(event.control.value)
         st.draft["trim_target_index"] = event.control.value
@@ -172,7 +175,11 @@ def build_trim(controller) -> ft.Control:
                         container,
                         ft.Row(controls=[start, end], spacing=tokens.SPACE_SM),
                         mode,
-                        ft.Row(controls=[video, audio], spacing=tokens.SPACE_SM, wrap=True),
+                        ft.ResponsiveRow(
+                            controls=[video, audio],
+                            spacing=tokens.SPACE_SM,
+                            run_spacing=tokens.SPACE_SM,
+                        ),
                         ft.Text(
                             "Trim runs through transcode, so engine 0.9.9 gives no "
                             "progress or cancel here. Remux is the cancellable path.",

@@ -308,12 +308,18 @@ def show_audio_recorder(controller) -> None:
     status = ft.Text("Ready to record.", size=tokens.FONT_XS, color=theme.text_dim(page))
     elapsed = ft.Text("", size=tokens.FONT_XS, color=theme.text_dim(page))
     output = _captures_dir() / time.strftime("microphone-%Y%m%d-%H%M%S.wav")
-    state = {"recording": False, "started": 0.0}
+    state = {"recording": False, "paused": False, "started": 0.0, "accum": 0.0}
 
     start_button = ft.FilledButton(
         "Start recording",
         icon=ft.Icons.MIC_ROUNDED,
         on_click=lambda _event: page.run_task(start_recording),
+    )
+    pause_button = ft.OutlinedButton(
+        "Pause",
+        icon=ft.Icons.PAUSE_ROUNDED,
+        visible=False,
+        on_click=lambda _event: page.run_task(toggle_pause),
     )
     stop_button = ft.OutlinedButton(
         "Stop and use",
@@ -332,13 +338,38 @@ def show_audio_recorder(controller) -> None:
 
     async def tick() -> None:
         while state["recording"]:
-            seconds = int(time.monotonic() - state["started"])
-            elapsed.value = f"{seconds // 60:02d}:{seconds % 60:02d}"
-            try:
-                elapsed.update()
-            except Exception:
-                pass
+            if not state["paused"]:
+                total = state["accum"] + (time.monotonic() - state["started"])
+                seconds = int(total)
+                elapsed.value = f"{seconds // 60:02d}:{seconds % 60:02d}"
+                try:
+                    elapsed.update()
+                except Exception:
+                    pass
             await __import__("asyncio").sleep(1)
+
+    async def toggle_pause() -> None:
+        if not state["recording"]:
+            return
+        try:
+            if state["paused"]:
+                await recorder.resume_recording()
+                state["started"] = time.monotonic()
+                state["paused"] = False
+                pause_button.text = "Pause"
+                pause_button.icon = ft.Icons.PAUSE_ROUNDED
+                set_status("Recording…")
+            else:
+                await recorder.pause_recording()
+                state["accum"] += time.monotonic() - state["started"]
+                state["paused"] = True
+                pause_button.text = "Resume"
+                pause_button.icon = ft.Icons.PLAY_ARROW_ROUNDED
+                set_status("Recording paused")
+        except Exception as exc:
+            set_status(f"Pause failed: {exc}", error=True)
+            return
+        page.update()
 
     async def start_recording() -> None:
         try:
@@ -353,8 +384,13 @@ def show_audio_recorder(controller) -> None:
             set_status(f"Recording failed: {exc}", error=True)
             return
         state["recording"] = True
+        state["paused"] = False
         state["started"] = time.monotonic()
+        state["accum"] = 0.0
         start_button.visible = False
+        pause_button.visible = True
+        pause_button.text = "Pause"
+        pause_button.icon = ft.Icons.PAUSE_ROUNDED
         stop_button.visible = True
         set_status("Recording…")
         page.update()
@@ -367,6 +403,7 @@ def show_audio_recorder(controller) -> None:
             set_status(f"Could not stop recording: {exc}", error=True)
             return
         state["recording"] = False
+        state["paused"] = False
         saved = Path(path) if path else output
         page.pop_dialog()
         if saved.exists():

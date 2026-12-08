@@ -10,18 +10,6 @@ from components.ui import card, chip, empty, section
 from core import theme, tokens
 
 
-def _stream_line(stream) -> str:
-    source = getattr(stream, "source_codec", None)
-    source_name = str(source) if source is not None else "?"
-    action = getattr(stream, "action", "")
-    if action == "transcode":
-        target = getattr(stream, "to", None)
-        return f"{source_name} → {target}" if target is not None else f"{source_name} transcode"
-    if action == "drop":
-        return f"{source_name} dropped"
-    return f"{source_name} copy"
-
-
 def build_targets(controller) -> ft.Control:
     page = controller.page
     st = controller.state
@@ -49,10 +37,9 @@ def build_targets(controller) -> ft.Control:
             size=tokens.FONT_SM,
             color=theme.text_dim(page),
         ),
-        section(page, "Targets", "Ranked by the engine, best first"),
+        section(page, "Targets", "Every container the engine can write from this input"),
     ]
-    for target in plan.targets:
-        streams = ", ".join(_stream_line(stream) for stream in target.streams)
+    for index, target in enumerate(plan.targets):
         details: list[ft.Control] = [
             ft.Row(
                 controls=[
@@ -72,11 +59,25 @@ def build_targets(controller) -> ft.Control:
                 spacing=tokens.SPACE_XS,
             ),
             ft.Text(
-                f".{target.extension} · {streams}",
+                f".{target.extension} · {target.stream_summary()}",
                 size=tokens.FONT_XS,
                 color=theme.text_dim(page),
             ),
-            *[ft.Text(note, size=tokens.FONT_XS, color=theme.warn(page)) for note in target.notes],
+            *[
+                ft.Text(note, size=tokens.FONT_XS, color=theme.warn(page))
+                for note in target.notes[:3]
+            ],
+            *(
+                [
+                    ft.Text(
+                        f"… {len(target.notes) - 3} more engine note(s)",
+                        size=tokens.FONT_XS,
+                        color=theme.text_dim(page),
+                    )
+                ]
+                if len(target.notes) > 3
+                else []
+            ),
         ]
         if target.args:
             details.append(
@@ -100,9 +101,7 @@ def build_targets(controller) -> ft.Control:
                                 ft.IconButton(
                                     icon=ft.Icons.TRANSFORM_ROUNDED,
                                     tooltip="Open Convert",
-                                    on_click=lambda _e, fmt=target.format: _open_convert(
-                                        controller, fmt
-                                    ),
+                                    on_click=lambda _e, item=index: _open_convert(controller, item),
                                 ),
                             ],
                             vertical_alignment=ft.CrossAxisAlignment.START,
@@ -119,6 +118,6 @@ def build_targets(controller) -> ft.Control:
     )
 
 
-def _open_convert(controller, target_format: str) -> None:
-    controller.state.draft["convert_container"] = target_format
+def _open_convert(controller, target_index: int) -> None:
+    controller.state.draft["convert_target_index"] = str(target_index)
     controller.navigate("convert")
