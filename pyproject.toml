@@ -25,12 +25,18 @@ org = "ng.kiri"
 product = "Remade FFmpeg"
 company = "Kiri Research Labs"
 build_number = 1
+icon = "src/assets/icon.png"
 
 [tool.flet.app]
 path = "src"
 
 [tool.flet.boot_screen]
 name = "flet"
+flet = { startup_message = "Initializing Remade FFmpeg..." }
+
+[tool.flet.splash]
+color = "#FAFAFA"
+dark_color = "#0F1114"
 
 [tool.flet.android]
 bundle_id = "ng.kiri.ffmpeg"
