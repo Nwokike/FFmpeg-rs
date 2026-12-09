@@ -12,7 +12,7 @@ env:
   FLET_CLI_NO_RICH_OUTPUT: "1"
   UV_PYTHON: "3.14"
   APP_VERSION: "2.0.0"
-  APP_BUILD: "2"
+  APP_BUILD: "3"
   # Mobile Forge main, pinned. Bump deliberately.
   MOBILE_FORGE_REF: "771eb5833d340d13b437b9df1cfcf742fd1c507b"
 
@@ -174,6 +174,9 @@ jobs:
             target: windows
             wheel: remade-ffmpeg-wheel-windows
     runs-on: ${{ matrix.os }}
+    env:
+      WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+      WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
@@ -189,7 +192,8 @@ jobs:
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
             gstreamer1.0-plugins-ugly gstreamer1.0-libav \
-            libasound2-dev ninja-build
+            libasound2-dev ninja-build rpm ruby ruby-dev zip
+          sudo gem install --no-document fpm
       - name: Download the desktop wheel
         uses: actions/download-artifact@v4
         with:
@@ -203,27 +207,57 @@ jobs:
           uvx --from flet-cli==1.1.4 --with flet-desktop==1.1.4 \
             flet build ${{ matrix.target }} --yes -v \
             --build-version "$APP_VERSION" --build-number "$APP_BUILD"
-      - name: Zip the Linux bundle
-        if: matrix.target == 'linux'
-        run: |
-          cd build
-          zip -r ../remade-ffmpeg-linux.zip linux
-      - name: Zip the Windows bundle
+      - name: Install Inno Setup and Pillow
         if: matrix.target == 'windows'
         shell: pwsh
-        run: Compress-Archive -Path build/windows -DestinationPath remade-ffmpeg-windows.zip
-      - name: Upload the desktop bundle
+        run: |
+          choco install innosetup --no-progress -y
+          python -m pip install --upgrade pillow
+      - name: Package Linux .deb, .rpm and .tar.gz
+        if: matrix.target == 'linux'
+        run: |
+          python scripts/package_linux.py \
+            --version "$APP_VERSION" --build "$APP_BUILD" \
+            --bundle build/linux --out dist
+      - name: Package Windows portable zip and installer
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          python scripts/package_windows.py `
+            --version "$env:APP_VERSION" --build "$env:APP_BUILD" `
+            --bundle build/windows --out dist
+      - name: Sign Windows artifacts (optional, secret-gated)
+        if: matrix.target == 'windows' && env.WINDOWS_SIGNING_PFX_BASE64 != ''
+        shell: pwsh
+        env:
+          WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "signing.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_SIGNING_PFX_BASE64))
+          $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+          Get-ChildItem dist -Filter *.exe | ForEach-Object {
+            & $signtool sign /fd SHA256 /f $pfx /p $env:WINDOWS_SIGNING_PFX_PASSWORD `
+              /tr http://timestamp.digicert.com /td SHA256 $_.FullName
+            & $signtool verify /pa $_.FullName
+          }
+      - name: Upload the desktop artifacts
         uses: actions/upload-artifact@v4
         with:
           name: remade-ffmpeg-desktop-${{ matrix.target }}
-          path: remade-ffmpeg-${{ matrix.target }}.zip
+          path: dist/*
           if-no-files-found: error
-      - name: Attach the desktop bundle to the draft release
+      - name: Attach the desktop artifacts to the draft release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.prepare-release.outputs.TAG_NAME }}
           draft: true
-          files: remade-ffmpeg-${{ matrix.target }}.zip
+          files: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.exe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -354,6 +388,18 @@ jobs:
           done
       - name: Verify 16 KB page alignment
         run: python scripts/check_elf_alignment.py remade-ffmpeg-*.apk
+      - name: Verify the APK signatures
+        run: |
+          set -euo pipefail
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          for apk in remade-ffmpeg-*.apk; do
+            certs="$("$apksigner" verify --print-certs "$apk")"
+            echo "$certs"
+            if echo "$certs" | grep -qi "Android Debug"; then
+              echo "::error::$apk is debug-signed"
+              exit 1
+            fi
+          done
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -418,13 +464,25 @@ jobs:
           done
       - name: Verify 16 KB page alignment
         run: python scripts/check_elf_alignment.py build/aab/*.aab
+      - name: Verify the AAB signature
+        run: |
+          set -euo pipefail
+          aab="$(ls build/aab/*.aab | head -1)"
+          out="$(jarsigner -verify -strict -certs "$aab" 2>&1)"
+          echo "$out"
+          if ! echo "$out" | grep -q "jar verified"; then
+            echo "::error::$aab is not signed"
+            exit 1
+          fi
       - name: Write third-party sources
         run: python scripts/generate_third_party_sources.py
       - name: Upload AAB artifact
         uses: actions/upload-artifact@v4
         with:
           name: remade-ffmpeg-aab
-          path: build/aab/*.aab
+          path: |
+            build/aab/*.aab
+            THIRD-PARTY-SOURCES.md
           if-no-files-found: error
       - name: Attach AAB and sources to the draft release
         uses: softprops/action-gh-release@v3
@@ -434,5 +492,36 @@ jobs:
           files: |
             build/aab/*.aab
             THIRD-PARTY-SOURCES.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  checksums:
+    needs: [prepare-release, desktop-app, apk, aab]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Download every release artifact
+        uses: actions/download-artifact@v4
+        with:
+          pattern: remade-ffmpeg-*
+          path: release
+          merge-multiple: true
+      - name: Write SHA256SUMS.txt
+        run: python scripts/generate_checksums.py release
+      - name: Upload checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: remade-ffmpeg-checksums
+          path: release/SHA256SUMS.txt
+          if-no-files-found: error
+      - name: Attach checksums to the draft release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.prepare-release.outputs.TAG_NAME }}
+          draft: true
+          files: release/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

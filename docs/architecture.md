@@ -3,12 +3,13 @@
 ## One repository
 
 ```text
-native/      PyO3 crate (`remade-ffmpeg-pyo3`, module `remade_ffmpeg`)
-src/         Flet app (`Remade FFmpeg`)
-recipes/     Mobile Forge recipe
-LICENSES/    Full texts; src/LICENSES is the in-app mirror
-scripts/     Third-party inventory, ELF alignment
-.github/     Quality, Android wheel and APK jobs
+native/       PyO3 crate (`remade-ffmpeg-pyo3`, module `remade_ffmpeg`)
+src/          Flet app (`Remade FFmpeg`)
+packaging/    Linux desktop entry/metainfo and Windows installer inputs
+recipes/      Mobile Forge recipe
+scripts/      Packaging, checksums, third-party inventory, ELF alignment
+LICENSES/     Full texts; src/LICENSES is the in-app mirror
+.github/      Quality, Android wheel, APK/AAB and desktop packaging jobs
 ```
 
 The engine is `remade-ffmpeg` 0.9.9, pinned with `=0.9.9`. There is no CLI, no
@@ -25,22 +26,26 @@ which belongs to the same bundle.
 
 ## Layers
 
-1. **Engine** — `rff` (the `remade-ffmpeg` crate) owns the registries, probe,
-   target planning, transcode, demuxer/muxer traits, filters and resampler.
+1. **Engine** — `rff` owns the registries, probe, target planning, transcode,
+   demuxer/muxer traits, filters and resampler.
 2. **Bindings** — `native/` maps the public engine types into Python classes,
    releases the GIL for blocking work, and converts `rff::core::Error` into a
    Python exception hierarchy.
 3. **Service** — `src/services/engine_service.py` imports the extension once and
-   runs self-tests in a worker thread.
-4. **UI** — Flet controls render engine facts and logs. No capability list is
-   stored in Python: codecs, containers, targets and extensions come from the
-   engine registries at runtime.
-5. **Controller** — `src/app_controller.py` owns `AppState`, the serial
-   `JobQueue`, media I/O, settings, ads and navigation. Screens are functions
-   over that controller; the shell is rebuilt only on state changes.
-6. **Console** — `src/services/command_parser/` tokenizes FFmpeg syntax and
-   builds `TranscodeSpec`/`RemuxJob` fields. Unknown flags refuse; no PyAV
-   command model survives.
+   runs self-tests in a worker thread. `preview_service.py` asks the engine for
+   one-frame JPEG posters so the app never needs a second media engine.
+4. **Media session** — `src/core/media.py` combines the probe with the full
+   stream objects (`duration`, `nb_frames`, rotation, pixel/sample layout) into
+   the facts every screen shows.
+5. **Shell** — `src/app_shell.py` is built once. Navigation, notices, the Jobs
+   chip and the banner update in place; the active screen is the only subtree
+   that is replaced.
+6. **Controller** — `src/app_controller.py` owns `AppState`, the serial
+   `JobQueue`, media I/O, preview, settings, ads and navigation. Screens are
+   functions over that controller.
+7. **Capture** — `flet-camera` and `flet-audio-recorder` write a capture into the
+   cache, show a review step, then hand the file to the same probe/transcode
+   pipeline.
 
 ## Binding rules
 
@@ -50,10 +55,10 @@ which belongs to the same bundle.
 - Codec/container/target lists are never written by hand. `Engine.codecs()`,
   `formats()`, `format_matrix()`, `readable_extensions()`, `targets()` and
   `targets_for_streams()` read the registries.
-- Convert/Remux/Trim/Filters consume the engine's `Plan`/`Target` output. A
-  target's `StreamPlan.action` decides whether a stream is copied, transcoded
-  or dropped; the UI surfaces the engine's notes instead of silently dropping
-  streams or failing on a container that cannot carry them.
+- Convert/Remux/Trim/Filters/Extract consume the engine's `Plan`/`Target`
+  output. A target's `StreamPlan.action` decides whether a stream is copied,
+  transcoded or dropped; the UI surfaces the engine's notes instead of silently
+  dropping streams or failing on a container that cannot carry them.
 - Blocking calls (`probe*`, `transcode`, `self_test`, remux) run under
   `Python::detach`; Python progress callbacks re-enter with `Python::attach`.
 - `transcode::run` in 0.9.9 has no progress or cancel token. The binding exposes
@@ -65,12 +70,11 @@ which belongs to the same bundle.
 ## What the app deliberately does not show
 
 Remade 0.9.9 has no concat/join, target-size two-pass compression, loudness/EQ,
-capture, live recording, image-sequence extraction, subtitle burning or
-attachments. There are no engine screens for them. The camera/microphone
-capture dialogs are input acquisition through Flet's Flutter extensions: they
-write a photo, video or WAV into the cache and then hand that file to the same
-probe/transcode pipeline. When the engine adds a capability, the corresponding
-UI is added; the app does not recreate an engine feature locally.
+live capture, image–sequence extraction, subtitle burning or attachments. There
+are no engine screens for them. Capture and microphone recording are input
+acquisition through Flet's Flutter extensions; they write a photo, video or WAV
+into the cache and then hand that file to the same probe/transcode pipeline.
+Upstream feature requests, not local reimplementations, cover the gaps.
 
 ## Android packaging
 
@@ -84,10 +88,17 @@ UI is added; the app does not recreate an engine feature locally.
   `android_24_<abi>` tag. `armeabi-v7a` is excluded upstream: `rusty_h265-accel
   0.8.0` needs `AtomicU64`, absent on 32-bit ARM.
 
-The Mobile Forge recipe currently feeds the builder a local HTTP source archive
-because `source: {path: ...}` is documented in its schema but not implemented on
-`main` as of 2026-12-08. The URL form is the supported path; it is replaced with
-`source.path` when upstream lands it.
+## Desktop packaging
+
+- Linux: `scripts/package_linux.py` stages the Flet bundle under
+  `/usr/lib/remade-ffmpeg`, adds the desktop entry/icon/metainfo and produces
+  `.deb`, `.rpm` and `.tar.gz`. Runtime dependencies are declared in the script.
+- Windows: `scripts/package_windows.py` produces a portable zip and an Inno
+  Setup installer. Flet does not sign Windows binaries; the workflow has an
+  optional Authenticode step gated on `WINDOWS_SIGNING_PFX_BASE64`. MSI/MSIX is
+  not a trust shortcut; see `docs/windows-signing.md`.
+- Checksums: `scripts/generate_checksums.py` writes `SHA256SUMS.txt` for every
+  release asset.
 
 ## Update path
 
@@ -95,3 +106,4 @@ because `source: {path: ...}` is documented in its schema but not implemented on
 2. Type-check the crate; fix exhaustive mappings and new enum variants.
 3. Rebuild the wheel in CI; bump `remade-ffmpeg-pyo3` and the app dependency.
 4. Regenerate `THIRD-PARTY-SOURCES.md`; run the phone self-test.
+5. Re-run the independent pre-ship verifier before tagging.

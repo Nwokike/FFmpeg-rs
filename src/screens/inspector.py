@@ -1,168 +1,277 @@
-"""Inspector: streams, metadata and chapters for the selected file."""
+"""Details: everything the engine knows about the loaded media."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import flet as ft
 
-from components.ui import card, chip, empty, fmt_bytes, section
+from components import media as media_ui
+from components.ui import (
+    card,
+    chip,
+    empty,
+    fmt_bitrate,
+    fmt_bytes,
+    fmt_duration,
+    fmt_fps,
+    kv,
+    screen,
+    section_header,
+)
 from core import theme, tokens
+from core.media import (
+    chapter_rows,
+    metadata_rows,
+    stream_detail_rows,
+    stream_label,
+)
 
 
-def _stream_card(page: ft.Page, index: int, stream) -> ft.Control:
-    media = str(stream.media_type)
-    codec = str(stream.codec_id)
-    facts: list[ft.Control] = [chip(page, media), chip(page, codec)]
-    if getattr(stream, "width", 0) or getattr(stream, "height", 0):
-        facts.append(chip(page, f"{stream.width}x{stream.height}"))
-    if getattr(stream, "sample_rate", 0):
-        facts.append(chip(page, f"{stream.sample_rate} Hz"))
-    if getattr(stream, "channels", 0):
-        facts.append(chip(page, f"{stream.channels} ch"))
-    return card(
-        page,
-        ft.Column(
-            controls=[
-                ft.Row(
-                    controls=[
-                        ft.Text(
-                            f"Stream {index}",
-                            size=tokens.FONT_SM,
-                            weight=ft.FontWeight.BOLD,
-                            color=theme.text(page),
-                        ),
-                        ft.Container(expand=True),
-                        ft.Text(
-                            str(getattr(stream, "time_base", "") or ""),
-                            size=tokens.FONT_XS,
-                            color=theme.text_dim(page),
-                        ),
-                    ]
-                ),
-                ft.Row(controls=facts, wrap=True, spacing=tokens.SPACE_XS),
-            ],
-            spacing=tokens.SPACE_SM,
-        ),
-    )
+def _report(controller) -> str:
+    session = controller.state.media
+    if session is None:
+        return ""
+    facts = session.facts
+    lines = [
+        "Remade FFmpeg media report",
+        f"File: {session.path}",
+        f"Format: {facts.format_name}",
+        f"Kind: {facts.kind}",
+        f"Size: {fmt_bytes(facts.size)}",
+        f"Duration: {fmt_duration(facts.duration_s)}",
+        f"Bitrate: {fmt_bitrate(facts.bitrate)}",
+    ]
+    if facts.width and facts.height:
+        lines.append(
+            f"Video: {facts.video_codec} {facts.width}x{facts.height} @ {fmt_fps(facts.fps)}"
+        )
+    if facts.audio_codec:
+        lines.append(f"Audio: {facts.audio_codec} {facts.audio_channels} ch {facts.audio_rate} Hz")
+    for index, stream in enumerate(session.streams):
+        lines.append(f"Stream {index}: {stream_label(stream, index)}")
+    for index, metadata in enumerate(session.metadata):
+        rows = metadata_rows(metadata)
+        if rows:
+            lines.append(f"Stream {index} metadata:")
+            lines.extend(f"  {key}: {value}" for key, value in rows)
+    if session.chapters:
+        lines.append("Chapters:")
+        lines.extend(
+            f"  {title} {start:.2f}-{end:.2f}s"
+            for title, start, end in chapter_rows(session.chapters)
+        )
+    if session.targets is not None:
+        targets = list(getattr(session.targets, "targets", []) or [])
+        lines.append(f"Targets: {len(targets)}")
+        lines.extend(f"  {target.format} · {target.kind} · {target.fidelity}" for target in targets)
+    return "\n".join(lines)
 
 
 def build_inspector(controller) -> ft.Control:
     page = controller.page
     st = controller.state
-    if not st.media_path or st.probe is None:
+    session = st.media
+    if session is None or session.facts is None:
         return empty(
             page,
             "No media loaded",
-            "Choose a file to inspect its container, streams, metadata and chapters.",
+            "Pick a file, take a photo or record audio to see everything the engine knows.",
             ft.FilledButton(
                 "Choose media",
-                icon=ft.Icons.FOLDER_OPEN,
-                on_click=lambda _e: page.run_task(controller.pick_media, "inspector"),
+                icon=ft.Icons.FOLDER_OPEN_ROUNDED,
+                on_click=lambda _e: controller.request_media("inspector"),
             ),
+            icon=ft.Icons.ANALYTICS_OUTLINED,
         )
+    facts = session.facts
+    facts_row: list[ft.Control] = [
+        chip(page, facts.format_name.upper()),
+        chip(page, fmt_bytes(facts.size)),
+        chip(page, fmt_duration(facts.duration_s)),
+        chip(page, fmt_bitrate(facts.bitrate)),
+    ]
+    if facts.width and facts.height:
+        facts_row.append(chip(page, f"{facts.width}x{facts.height}"))
+    if facts.fps:
+        facts_row.append(chip(page, fmt_fps(facts.fps)))
+    if facts.video_codec:
+        facts_row.append(chip(page, facts.video_codec.upper()))
+    if facts.audio_codec:
+        facts_row.append(chip(page, facts.audio_codec.upper()))
+    if facts.subtitle_count:
+        facts_row.append(chip(page, f"{facts.subtitle_count} subtitle stream(s)"))
 
-    path = Path(st.media_path)
-    facts: list[ft.Control] = [chip(page, st.probe.format_name)]
-    with __import__("contextlib").suppress(OSError):
-        facts.append(chip(page, fmt_bytes(path.stat().st_size)))
-    facts.append(chip(page, f"{len(st.probe.streams)} stream(s)"))
+    actions = ft.Row(
+        controls=[
+            ft.FilledButton(
+                "Convert",
+                icon=ft.Icons.TRANSFORM_ROUNDED,
+                on_click=lambda _e: controller.navigate("convert"),
+            ),
+            ft.OutlinedButton(
+                "Remux",
+                icon=ft.Icons.SWAP_HORIZ,
+                on_click=lambda _e: controller.navigate("remux"),
+            ),
+            ft.TextButton(
+                "Copy report",
+                icon=ft.Icons.COPY_ROUNDED,
+                on_click=lambda _e: page.run_task(controller.copy_text, _report(controller)),
+            ),
+        ],
+        wrap=True,
+        spacing=tokens.SPACE_SM,
+    )
 
-    streams = st.streams or st.probe.streams
     controls: list[ft.Control] = [
+        section_header(
+            page,
+            "Details",
+            "The engine's probe, streams, metadata and chapters",
+            action=ft.TextButton(
+                "Change",
+                icon=ft.Icons.SWAP_HORIZ_ROUNDED,
+                on_click=lambda _e: controller.request_media("inspector"),
+            ),
+        ),
+        media_ui.media_hero(
+            page,
+            session,
+            height=190,
+            on_preview=lambda _e: controller.open_media_preview(),
+        ),
         card(
             page,
             ft.Column(
                 controls=[
-                    ft.Text(
-                        path.name,
-                        size=tokens.FONT_LG,
-                        weight=ft.FontWeight.BOLD,
-                        color=theme.text(page),
-                        selectable=True,
-                    ),
-                    ft.Text(
-                        str(path.parent),
-                        size=tokens.FONT_XS,
-                        color=theme.text_dim(page),
-                        selectable=True,
-                    ),
-                    ft.Row(controls=facts, wrap=True, spacing=tokens.SPACE_XS),
-                    ft.Row(
-                        controls=[
-                            ft.FilledButton(
-                                "Convert",
-                                icon=ft.Icons.TRANSFORM_ROUNDED,
-                                on_click=lambda _e: controller.navigate("convert"),
-                            ),
-                            ft.OutlinedButton(
-                                "Targets",
-                                icon=ft.Icons.ALT_ROUTE,
-                                on_click=lambda _e: controller.navigate("targets"),
-                            ),
-                            ft.OutlinedButton(
-                                "Remux",
-                                icon=ft.Icons.SWAP_HORIZ,
-                                on_click=lambda _e: controller.navigate("remux"),
-                            ),
-                        ],
-                        wrap=True,
-                        spacing=tokens.SPACE_SM,
-                    ),
+                    ft.Row(controls=facts_row, wrap=True, spacing=tokens.SPACE_XS),
+                    actions,
                 ],
                 spacing=tokens.SPACE_SM,
             ),
         ),
-        section(page, "Streams"),
     ]
-    for index, stream in enumerate(streams):
-        controls.append(_stream_card(page, index, stream))
-    for index, metadata in enumerate(st.stream_metadata):
-        items = metadata.items()
-        if not items:
-            continue
-        controls.append(section(page, f"Stream {index} metadata"))
+
+    for index, stream in enumerate(session.streams or []):
+        rows = stream_detail_rows(stream)
+        controls.append(
+            card(
+                page,
+                ft.Column(
+                    controls=[
+                        ft.Row(
+                            controls=[
+                                ft.Text(
+                                    stream_label(stream, index),
+                                    size=tokens.FONT_SM,
+                                    weight=ft.FontWeight.W_700,
+                                    color=theme.text(page),
+                                    expand=True,
+                                ),
+                            ],
+                        ),
+                        *[kv(page, label, value, selectable=True) for label, value in rows],
+                    ],
+                    spacing=tokens.SPACE_XS,
+                ),
+            )
+        )
+        metadata = session.metadata[index] if index < len(session.metadata) else None
+        meta_rows = metadata_rows(metadata) if metadata is not None else []
+        if meta_rows:
+            controls.append(
+                card(
+                    page,
+                    ft.Column(
+                        controls=[
+                            ft.Text(
+                                "Metadata",
+                                size=tokens.FONT_XS,
+                                weight=ft.FontWeight.W_700,
+                                color=theme.text_faint(page),
+                            ),
+                            *[kv(page, key, value, selectable=True) for key, value in meta_rows],
+                        ],
+                        spacing=tokens.SPACE_XS,
+                    ),
+                )
+            )
+
+    chapters = chapter_rows(session.chapters)
+    if chapters:
         controls.append(
             card(
                 page,
                 ft.Column(
                     controls=[
                         ft.Text(
-                            f"{key}: {value}",
+                            "Chapters",
                             size=tokens.FONT_XS,
-                            color=theme.text_dim(page),
-                            selectable=True,
-                        )
-                        for key, value in items
+                            weight=ft.FontWeight.W_700,
+                            color=theme.text_faint(page),
+                        ),
+                        *[
+                            ft.Row(
+                                controls=[
+                                    ft.Text(
+                                        title,
+                                        size=tokens.FONT_XS,
+                                        color=theme.text(page),
+                                        expand=True,
+                                    ),
+                                    ft.Text(
+                                        f"{fmt_duration(start)} - {fmt_duration(end)}",
+                                        size=tokens.FONT_XXS,
+                                        color=theme.text_dim(page),
+                                    ),
+                                ]
+                            )
+                            for title, start, end in chapters
+                        ],
                     ],
                     spacing=tokens.SPACE_XS,
                 ),
             )
         )
-    if st.chapters:
-        controls.append(section(page, "Chapters"))
-        for chapter in st.chapters:
-            title = getattr(chapter, "title", None) or f"Chapter {chapter.id}"
-            controls.append(
-                card(
-                    page,
-                    ft.Row(
-                        controls=[
-                            ft.Text(title, size=tokens.FONT_SM, color=theme.text(page)),
-                            ft.Container(expand=True),
-                            ft.Text(
-                                f"{chapter.start_in(1000) / 1000:.2f}s - "
-                                f"{chapter.end_in(1000) / 1000:.2f}s",
-                                size=tokens.FONT_XS,
-                                color=theme.text_dim(page),
-                            ),
-                        ]
-                    ),
-                )
+
+    targets = list(getattr(session.targets, "targets", []) or [])
+    if targets:
+        controls.append(
+            card(
+                page,
+                ft.Column(
+                    controls=[
+                        ft.Row(
+                            controls=[
+                                ft.Text(
+                                    "Engine targets",
+                                    size=tokens.FONT_MD,
+                                    weight=ft.FontWeight.W_600,
+                                    color=theme.text(page),
+                                    expand=True,
+                                ),
+                                ft.TextButton(
+                                    "Open Targets",
+                                    on_click=lambda _e: controller.navigate("targets"),
+                                ),
+                            ]
+                        ),
+                        ft.Text(
+                            f"{len(targets)} output plans reported for this file. "
+                            "Open Targets to inspect every declared drop and argument.",
+                            size=tokens.FONT_XXS,
+                            color=theme.text_dim(page),
+                        ),
+                        ft.Row(
+                            controls=[
+                                chip(page, f"{target.format} · {target.kind} · {target.fidelity}")
+                                for target in targets[:12]
+                            ],
+                            wrap=True,
+                            spacing=tokens.SPACE_XS,
+                        ),
+                    ],
+                    spacing=tokens.SPACE_SM,
+                ),
             )
-    return ft.Column(
-        controls=controls,
-        spacing=tokens.SPACE_SM,
-        scroll=ft.ScrollMode.AUTO,
-        expand=True,
-    )
+        )
+    return screen(page, controls)

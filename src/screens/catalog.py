@@ -145,9 +145,20 @@ def build_catalog(controller) -> ft.Control:
             selectable=True,
         ),
     ]
-    return ft.Column(
-        controls=controls,
-        spacing=tokens.SPACE_SM,
-        scroll=ft.ScrollMode.AUTO,
+    return ft.Container(
+        content=ft.Column(
+            controls=[
+                *controls,
+                ft.Container(height=tokens.NAV_BAR_CLEARANCE),
+            ],
+            spacing=tokens.SPACE_SM,
+            scroll=ft.ScrollMode.AUTO,
+            expand=True,
+        ),
+        padding=ft.Padding.only(
+            left=tokens.SCREEN_PADDING,
+            right=tokens.SCREEN_PADDING,
+            top=tokens.SCREEN_PADDING,
+        ),
         expand=True,
     )

@@ -44,9 +44,9 @@ SHORTCUT_DOCS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         (
             ("F1", "Open Help"),
             ("Ctrl+1", "Home"),
-            ("Ctrl+2", "Console"),
-            ("Ctrl+3", "Queue"),
-            ("Ctrl+4", "Settings"),
+            ("Ctrl+2", "History"),
+            ("Ctrl+3", "Settings"),
+            ("Ctrl+4", "Console"),
         ),
     ),
     (

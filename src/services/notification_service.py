@@ -45,6 +45,9 @@ class JobNotificationService:
         self._last_at = 0.0
 
     def mount(self) -> None:
+        if not _android(self.page):
+            logger.info("notifications are Android-only; service not mounted")
+            return
         try:
             import flet_notifications as ftn
         except ImportError:
@@ -55,8 +58,7 @@ class JobNotificationService:
             self._svc = ftn.Notifications(android_default_icon=ICON)
             self._svc.on_action = self._on_action
             self._svc.on_tap = lambda _e: self._open_queue()
-            if self._svc not in self.page.services:
-                self.page.services.append(self._svc)
+            # The service self-registers; the controller holds the reference.
         except Exception as exc:
             logger.warning("notification service unavailable: %s", exc)
             self._svc = None
@@ -210,7 +212,14 @@ class JobNotificationService:
 
     async def _exit_app(self) -> None:
         try:
-            self._cancel_active()
+            safe = self._cancel_active()
+            if safe is False:
+                logger.warning(
+                    "Exit from notification refused: a transcode is running and "
+                    "engine 0.9.9 cannot cancel it"
+                )
+                return
             await self.stop()
-        finally:
             self.page.window.close()
+        except Exception:
+            logger.exception("notification exit failed")

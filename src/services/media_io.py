@@ -1,4 +1,4 @@
-"""File picking, saving and sharing through Flet services."""
+"""File picking, saving, sharing and opening through Flet services."""
 
 from __future__ import annotations
 
@@ -19,52 +19,85 @@ MAX_SAF_BYTES = 100 * 1024 * 1024
 class MediaIOService:
     def __init__(self, page: ft.Page, extensions: list[str] | None = None) -> None:
         self.page = page
-        self.extensions = [ext.lstrip(".") for ext in (extensions or []) if ext.strip()]
+        self.extensions = sorted(
+            {ext.lstrip(".").lower() for ext in (extensions or []) if ext.strip()}
+        )
         self.file_picker = ft.FilePicker()
         self.share = ft.Share()
-        for service in (self.file_picker, self.share):
-            try:
-                page.services.append(service)
-            except Exception:
-                logger.debug("service mount skipped", exc_info=True)
+        self._pick_lock = asyncio.Lock()
+        # Flet 1.1.4 services self-register when constructed under the page
+        # context. Keep strong references; do not append them again.
+        _ = (self.file_picker, self.share)
 
-    def _pick_kwargs(self) -> dict:
-        if self.extensions:
-            return {
-                "file_type": ft.FilePickerFileType.CUSTOM,
-                "allowed_extensions": self.extensions,
-            }
-        return {"file_type": ft.FilePickerFileType.MEDIA}
+    def _file_type(self, kind: str | None) -> ft.FilePickerFileType:
+        return {
+            "video": ft.FilePickerFileType.VIDEO,
+            "audio": ft.FilePickerFileType.AUDIO,
+            "image": ft.FilePickerFileType.IMAGE,
+        }.get((kind or "").lower(), ft.FilePickerFileType.MEDIA)
 
-    async def pick_file(self) -> str | None:
-        try:
-            result = await self.file_picker.pick_files(
-                dialog_title="Select media",
-                allow_multiple=False,
-                with_data=False,
-                **self._pick_kwargs(),
-            )
-            files = result if isinstance(result, list) else getattr(result, "files", [])
-            if not files:
-                return None
-            selected = files[0]
-            if selected.path and Path(selected.path).is_file():
-                return selected.path
-            if selected.bytes:
-                return str(cache_bytes(selected.name, selected.bytes))
-            # Content-URI fallback: one retry with bytes attached.
-            result = await self.file_picker.pick_files(
-                dialog_title="Select media",
-                allow_multiple=False,
-                with_data=True,
-                **self._pick_kwargs(),
-            )
-            files = result if isinstance(result, list) else getattr(result, "files", [])
-            if files and files[0].bytes:
-                return str(cache_bytes(files[0].name, files[0].bytes))
-        except Exception:
-            logger.exception("file pick failed")
+    async def _pick(self, *, kind: str | None, multiple: bool, with_data: bool):
+        kwargs: dict = {
+            "dialog_title": "Select media" if not multiple else "Select media files",
+            "allow_multiple": multiple,
+            "with_data": with_data,
+        }
+        if kind not in ("video", "audio", "image") and self.extensions:
+            kwargs["file_type"] = ft.FilePickerFileType.CUSTOM
+            kwargs["allowed_extensions"] = self.extensions
+        else:
+            kwargs["file_type"] = self._file_type(kind)
+        return await self.file_picker.pick_files(**kwargs)
+
+    @staticmethod
+    def _files(result) -> list:
+        if isinstance(result, list):
+            return result
+        return list(getattr(result, "files", None) or [])
+
+    def _adopt(self, selected) -> str | None:
+        if selected.path and Path(selected.path).is_file():
+            return selected.path
+        if selected.bytes:
+            return str(cache_bytes(selected.name, selected.bytes))
         return None
+
+    async def pick_file(self, kind: str | None = None) -> str | None:
+        """Pick one file, preferring a real path and caching content URIs."""
+        async with self._pick_lock:
+            try:
+                result = await self._pick(kind=kind, multiple=False, with_data=False)
+                files = self._files(result)
+                if files:
+                    path = self._adopt(files[0])
+                    if path:
+                        return path
+                # Mobile content URI: retry with the bytes attached.
+                result = await self._pick(kind=kind, multiple=False, with_data=True)
+                files = self._files(result)
+                if files:
+                    return self._adopt(files[0])
+            except Exception:
+                logger.exception("file pick failed")
+            return None
+
+    async def pick_files(self, kind: str | None = None) -> list[str]:
+        """Pick several files (batch/queue use)."""
+        async with self._pick_lock:
+            try:
+                result = await self._pick(kind=kind, multiple=True, with_data=False)
+                files = self._files(result)
+                paths = [self._adopt(item) for item in files]
+                missing = [item for item in files if not item.path and not item.bytes]
+                if missing:
+                    result = await self._pick(kind=kind, multiple=True, with_data=True)
+                    retried = self._files(result)
+                    if len(retried) == len(files):
+                        paths = [self._adopt(item) for item in retried]
+                return [path for path in paths if path]
+            except Exception:
+                logger.exception("multi-file pick failed")
+                return []
 
     async def save_file(self, source_path: str, name: str | None = None) -> str | None:
         src = Path(source_path)
@@ -76,40 +109,44 @@ class MediaIOService:
             try:
                 data = await asyncio.to_thread(src.read_bytes)
                 return await self.file_picker.save_file(
-                    dialog_title="Save output",
+                    dialog_title="Save to device",
                     file_name=name,
                     src_bytes=data,
                 )
             except Exception:
                 logger.exception("save dialog failed")
                 return None
-        # Large files stay out of RAM; copy to Downloads on desktop.
+        # Large files stay out of RAM: share sheet is the reliable Android
+        # path for SAF-hosted copies.
         try:
             downloads = Path.home() / "Downloads"
-            if not downloads.is_dir():
-                return None
-            destination = downloads / name
-            if destination.exists():
-                for index in range(2, 10_000):
-                    candidate = downloads / f"{destination.stem} ({index}){destination.suffix}"
-                    if not candidate.exists():
-                        destination = candidate
-                        break
-            await asyncio.to_thread(shutil.copy2, src, destination)
-            return str(destination)
+            if downloads.is_dir():
+                destination = downloads / name
+                if destination.exists():
+                    for index in range(2, 10_000):
+                        candidate = downloads / f"{destination.stem} ({index}){destination.suffix}"
+                        if not candidate.exists():
+                            destination = candidate
+                            break
+                await asyncio.to_thread(shutil.copy2, src, destination)
+                return str(destination)
         except OSError:
             logger.exception("downloads copy failed")
-            return None
+        return None
 
-    async def share_file(self, path: str) -> None:
+    async def share_file(self, path: str, *, title: str | None = None) -> None:
         source = Path(path)
         if not source.is_file():
             return
         try:
             await self.share.share_files(
                 [ft.ShareFile(path=str(source), name=source.name)],
-                title=source.name,
+                title=title or source.name,
                 subject=source.name,
             )
         except Exception:
             logger.exception("share failed")
+
+    async def open_file(self, path: str) -> None:
+        """Open a finished file in another app (share sheet is the portable path)."""
+        await self.share_file(path, title=f"Open {Path(path).name}")

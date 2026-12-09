@@ -31,7 +31,7 @@ remade-ffmpeg-pyo3 = { path = "native" }
 org = "ng.kiri"
 product = "Remade FFmpeg"
 company = "Kiri Research Labs"
-build_number = 2
+build_number = 3
 desktop_flavor = "full"
 icon = "src/assets/icon.png"
 
@@ -100,3 +100,6 @@ ignore = ["E501", "EM101", "EM102", "EM103", "TRY003", "BLE001", "S110", "SIM105
 "tests/**" = ["S101"]
 "scripts/check_elf_alignment.py" = ["T201"]
 "scripts/generate_third_party_sources.py" = ["T201", "S603"]
+"scripts/generate_checksums.py" = ["T201"]
+"scripts/package_linux.py" = ["T201", "S603"]
+"scripts/package_windows.py" = ["T201", "S603"]

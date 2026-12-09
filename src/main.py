@@ -24,31 +24,37 @@ logging.basicConfig(
 def main(page: ft.Page) -> None:
     page.title = APP_NAME
     page.theme_mode = ft.ThemeMode.SYSTEM
-    page.theme, page.dark_theme = theme.build_theme()
-    page.fonts = theme.FONT_FILES
+    light_theme, dark_theme = theme.build_theme()
+    page.theme = light_theme
+    if not getattr(page, "web", False):
+        page.dark_theme = dark_theme
     page.bgcolor = theme.bg(page)
-    page.padding = 0
-    page.spacing = 0
-
-    try:
-        page.window.width = 460
-        page.window.height = 920
-        page.window.min_width = 360
-        page.window.min_height = 640
-    except Exception:
-        pass
+    if not getattr(page, "web", False):
+        page.padding = 0
+        page.spacing = 0
+        try:
+            page.window.width = 460
+            page.window.height = 920
+            page.window.min_width = 360
+            page.window.min_height = 640
+        except Exception:
+            pass
 
     controller = AppController(page)
-    page.on_platform_brightness_change = lambda _e: controller.render()
-    page.on_resize = lambda _e: controller.render()
+    page.on_platform_brightness_change = lambda _e: (
+        controller.shell.rebuild() if controller.shell else None
+    )
+    page.on_resize = lambda _e: controller.render(light=True)
     page.on_app_lifecycle_state_change = lambda e: page.run_task(controller.on_lifecycle, e)
+    page.on_view_pop = lambda _e: controller.handle_system_back()
     page.on_keyboard_event = controller.handle_keyboard_event
     page.on_error = lambda event: logging.getLogger("UI").error(
         "Unhandled UI error: %s", getattr(event, "data", event)
     )
-    # Backgrounding must NOT cancel the job: the foreground service keeps the
-    # process alive and the notification carries progress/cancel.
-    controller.render()
+    # The controller mounts the stable shell during construction. Backgrounding
+    # must NOT cancel the job: the foreground service keeps the process alive
+    # and the notification carries progress/cancel.
+    controller.render(light=True)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ import tempfile
 
 APP_NAME = "Remade FFmpeg"
 APP_VERSION = "2.0.0"
-APP_BUILD_NUMBER = 2
+APP_BUILD_NUMBER = 3
 ORG = "ng.kiri"
 COMPANY = "Kiri Research Labs"
 BUNDLE_ID = "ng.kiri.ffmpeg"
@@ -33,21 +33,16 @@ ADMOB_BANNER_UNIT = "ca-app-pub-5679949845754640/3222499013"
 ADMOB_INTERSTITIAL_UNIT = "ca-app-pub-5679949845754640/5194056233"
 
 RELEASE_NOTES = (
-    "Full Flet studio for the remade-ffmpeg 0.9.9 engine: Home, Inspector, "
-    "Convert, Remux, Trim, Filters, Targets, Catalog, Console, Queue and Settings",
-    "Notebook console with editable cells, plan review, real engine output and "
-    "Ctrl+Enter shortcuts",
-    "Media previews with flet-video and flet-audio; camera and microphone capture "
-    "with flet-camera and flet-audio-recorder",
-    "House header version/update chip, searchable Help, theme selector and adaptive navigation",
-    "Convert, Remux, Trim and Filters follow the engine's Target stream plans and "
-    "surface every declared drop",
-    "PyO3 engine runs in-process on Android and desktop; no subprocess and no CLI wrapper",
-    "Remux has real progress and cancellation; transcode is indeterminate in engine 0.9.9",
-    "cp314 wheels and APKs for arm64-v8a and x86_64; armeabi-v7a is excluded "
-    "because rusty_h265-accel 0.8.0 needs AtomicU64 on 32-bit ARM",
-    "Version 2.0.0 replaces the unpublished 2.0.0 attempt; the last published build was 1.0.0",
-    "App identity is ng.kiri.ffmpeg; the retired FFmpeg AV app is replaced",
+    "Media-first studio: one source chooser for files, camera, microphone and URLs, with photos, video posters and audio previews",
+    "Convert, Compress, Trim, Filters, Extract, Watermark and Remux built on engine 0.9.9 targets, filters and codecs",
+    "Compress to WhatsApp, Discord, email or a custom size with an honest single-pass estimate",
+    "Trim with a preview player, drag range and fast copy or a frame-accurate encode",
+    "Watermark through the engine overlay graph; extract audio, still frames and GIFs",
+    "Jobs sheet, result preview, save/share/open, persistent outputs and searchable History",
+    "UMP consent, one visible banner on the main tabs, and 60-second-capped interstitials on meaningful actions",
+    "Stable shell: no full-page rebuild, preserved navigation, and real progress/cancel only where the engine provides it",
+    "Android arm64-v8a and x86_64 APKs plus AAB; Windows installer and portable zip; Linux deb, rpm and tar.gz with checksums",
+    "Engine 0.9.9 still has no concat, transcode progress, subtitle burn, loudness/EQ or image sequences; none of those are faked",
 )
 
 DISCLAIMER = (

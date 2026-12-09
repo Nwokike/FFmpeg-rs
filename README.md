@@ -5,8 +5,8 @@
 <h1 align="center">Remade FFmpeg</h1>
 
 <p align="center">
-  A one-to-one wrap of the
-  <code>remade-ffmpeg</code> Rust engine through PyO3.
+  A local-first media studio for Android, Windows and Linux, built with Flet and
+  the <code>remade-ffmpeg</code> Rust engine.
 </p>
 
 <p align="center">
@@ -23,18 +23,41 @@
 
 ## Download
 
-| Platform | Download | Notes |
-| :---: | :---: | :--- |
-| 🤖 **Android** | [![Play Store](https://img.shields.io/badge/Google_Play-414141?style=flat-square&logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=ng.kiri.ffmpeg) | Recommended for Android phones |
-| 🪟 **Windows** | [Download Windows](https://github.com/Nwokike/FFmpeg-rs/releases/latest) | Flet desktop bundle |
-| 🐧 **Linux** | [Download Linux](https://github.com/Nwokike/FFmpeg-rs/releases/latest) | Flet full desktop bundle |
+| Platform | Artifact | Notes |
+| :--- | :--- | :--- |
+| 🤖 **Android** | [Google Play](https://play.google.com/store/apps/details?id=ng.kiri.ffmpeg) | Recommended |
+| | [`remade-ffmpeg-arm64-v8a.apk`](https://github.com/Nwokike/FFmpeg-rs/releases/latest/download/remade-ffmpeg-arm64-v8a.apk) | Almost all modern phones |
+| | [`remade-ffmpeg-x86_64.apk`](https://github.com/Nwokike/FFmpeg-rs/releases/latest/download/remade-ffmpeg-x86_64.apk) | Emulators and Chromebooks |
+| 🪟 **Windows x64** | [`RemadeFFmpeg-2.0.0-windows-x64-setup.exe`](https://github.com/Nwokike/FFmpeg-rs/releases/latest/download/RemadeFFmpeg-2.0.0-windows-x64-setup.exe) | Inno Setup installer · unsigned until code-signing is configured |
+| | [`remade-ffmpeg-2.0.0-windows-x64-portable.zip`](https://github.com/Nwokike/FFmpeg-rs/releases/latest/download/remade-ffmpeg-2.0.0-windows-x64-portable.zip) | Portable bundle · unsigned until code-signing is configured |
+| 🐧 **Linux x64** | [`RemadeFFmpeg_2.0.0_3_amd64.deb`](https://github.com/Nwokike/FFmpeg-rs/releases/latest/download/RemadeFFmpeg_2.0.0_3_amd64.deb) | Debian, Ubuntu, Mint, Pop!_OS |
+| | [`RemadeFFmpeg-2.0.0-3.x86_64.rpm`](https://github.com/Nwokike/FFmpeg-rs/releases/latest/download/RemadeFFmpeg-2.0.0-3.x86_64.rpm) | Fedora, RHEL, openSUSE |
+| | [`remade-ffmpeg-2.0.0-linux-x64.tar.gz`](https://github.com/Nwokike/FFmpeg-rs/releases/latest/download/remade-ffmpeg-2.0.0-linux-x64.tar.gz) | Universal portable bundle |
+| 🔐 **Integrity** | [`SHA256SUMS.txt`](https://github.com/Nwokike/FFmpeg-rs/releases/latest/download/SHA256SUMS.txt) | Every release asset |
 
-### Android Architecture Build Splits
+> **Windows trust:** Flet does not sign Windows builds. The installer is
+> unsigned until a code-signing certificate is configured; SmartScreen will
+> show an unknown-publisher warning. An MSI/MSIX would not fix that — signing
+> does. See [Windows signing](docs/windows-signing.md).
 
-| Variant | Download | Notes |
-| :--- | :---: | :--- |
-| 📱 **ARM64** (most phones) | [**remade-ffmpeg-arm64-v8a.apk**](https://github.com/Nwokike/FFmpeg-rs/releases/latest/download/remade-ffmpeg-arm64-v8a.apk) | Modern 64-bit Android devices |
-| 💻 **x86_64** (emulators/Chromebooks) | [**remade-ffmpeg-x86_64.apk**](https://github.com/Nwokike/FFmpeg-rs/releases/latest/download/remade-ffmpeg-x86_64.apk) | Android emulators & Chromebooks |
+### Install
+
+```bash
+# Debian / Ubuntu
+sudo apt install ./RemadeFFmpeg_2.0.0_3_amd64.deb
+
+# Fedora / RHEL
+sudo dnf install ./RemadeFFmpeg-2.0.0-3.x86_64.rpm
+
+# Portable Linux
+tar -xzf remade-ffmpeg-2.0.0-linux-x64.tar.gz
+./remade-ffmpeg/remade-ffmpeg
+```
+
+Linux packages declare the GTK, libmpv, GStreamer and ALSA runtime libraries
+used by Flet's video and audio controls. The portable `.tar.gz` is the raw Flet
+bundle: it does not install desktop-menu entries or runtime dependencies, so
+use the `.deb`/`.rpm` for a normal desktop install.
 
 ---
 
@@ -42,64 +65,98 @@
 
 <table>
   <tr>
-    <td width="50%"><img src="screenshots/home.png" width="280" alt="Home" /></td>
-    <td width="50%"><img src="screenshots/home_dark.png" width="280" alt="Home, dark mode" /></td>
+    <td width="50%"><img src="screenshots/home.png" width="420" alt="Home" /></td>
+    <td width="50%"><img src="screenshots/source_sheet.png" width="420" alt="Source chooser" /></td>
   </tr>
   <tr>
-    <td align="center"><em>Home: engine status and every studio tool</em></td>
-    <td align="center"><em>Dark mode with the icon green</em></td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td width="50%"><img src="screenshots/console.png" width="280" alt="Console" /></td>
-    <td width="50%"><img src="screenshots/settings.png" width="280" alt="Settings" /></td>
-  </tr>
-  <tr>
-    <td align="center"><em>Notebook console: edit, plan, run, real output</em></td>
-    <td align="center"><em>Settings: theme, updates, notifications and support</em></td>
+    <td align="center"><em>Media-first Home: import, facts and tools</em></td>
+    <td align="center"><em>One chooser for files, camera, mic and URL</em></td>
   </tr>
 </table>
 
 ---
 
-## Features
+## What it does
 
-- **Engine-Driven UI** — Home, Inspector, Targets and Catalog read the live engine registries. Nothing is hardcoded.
-- **Target-Aware Convert** — Uses the engine's `Target` stream plans; declared drops are surfaced and applied instead of failing at the muxer.
-- **Remux with Real Progress** — Stream copy with real progress and cancellation.
-- **Trim & Filters** — Engine trim window, scale, crop, rotate, color, volume and resample chains.
-- **Notebook Console** — Editable FFmpeg-style command cells, plan review, real output panel and `Ctrl+Enter` shortcuts.
-- **Media Preview** — Inline images, `flet-video` playback and `flet-audio` playback for completed outputs.
-- **Camera & Microphone Capture** — Photo, video and WAV capture through `flet-camera` and `flet-audio-recorder`.
-- **Background Jobs** — Serial queue, foreground-service notification, wakelock and completion alerts.
-- **Local-First** — Media stays on the device. AdMob is consent-gated through UMP; no upload or subprocess.
-- **Help & Diagnostics** — Searchable help, command examples, engine limits, licenses and “Report a problem”.
+- **One source chooser** — Files & gallery, Camera, Microphone or a URL from
+  every media action. The options are filtered to what the chosen tool accepts.
+- **See it before you touch it** — inline photos, video posters and playback,
+  audio playback, duration, resolution, codecs, size and every stream field.
+- **Convert** — every container, codec, pixel format and option the engine
+  reports, with quality presets in front and full Advanced controls behind.
+- **Compress** — WhatsApp 16 MB, Discord 25 MB, Email 10 MB or a custom target,
+  with a single-pass bitrate budget and an honest “approximate” label.
+- **Trim** — preview player, drag range, time fields, fast stream copy or a
+  frame-accurate re-encode.
+- **Filters** — rotate, flip, scale, crop, pad, pixel format/range, grayscale,
+  negate, volume, resample and channel conversion; watermark via the engine's
+  overlay graph.
+- **Extract** — audio (MP3/M4A/AAC/FLAC/WAV/Opus/Vorbis where the engine has
+  targets), a still frame, or an animated GIF.
+- **Remux** — change container without re-encoding, with real progress and
+  cancel.
+- **Jobs, results and history** — serial queue, foreground notification,
+  result preview, save/share/open, search, retry/delete/undo.
+- **AdMob done properly** — UMP consent, a visible banner on the main tabs, and
+  interstitials only at meaningful actions with a 60-second global cooldown.
+- **Advanced** — the FFmpeg-style Console, engine catalog, target plans,
+  self-test and diagnostics for power users.
 
-Engine 0.9.9 does not provide concat/join, target-size two-pass compression,
-loudness/EQ, live capture, image-sequence extraction or subtitle burning. The
-app does not recreate those features locally.
+## Engine truth
 
----
+The app wraps `remade-ffmpeg` 0.9.9. Codecs, containers, targets, extensions and
+filters come from the engine at runtime; nothing is hardcoded. The app does not
+pretend the engine can do things it cannot:
+
+- No concat / join
+- No progress or cancel for transcode (remux does have both)
+- No subtitle burn-in
+- No loudness/EQ filters
+- No image-sequence input
+- No attachments
+
+Those are engine capabilities, not UI toggles. Feature requests belong upstream.
 
 ## Architecture
 
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
-| **Frontend** | Flet 1.1.4 (Flutter) | Cross-platform Material 3 interface |
-| **Media Engine** | `remade-ffmpeg` 0.9.9 | Demux, decode, encode, filter, mux and stream copy |
-| **Bindings** | PyO3 (`native/`) | In-process Python API; GIL released for engine work |
-| **Playback** | `flet-video` + `flet-audio` | Output preview |
-| **Capture** | `flet-camera` + `flet-audio-recorder` | Input acquisition only |
-| **Storage** | Flet tiered storage | Durable data, regenerable cache, temporary scratch |
+| Frontend | Flet 1.1.4 (Flutter) | Material interface on Android, Windows and Linux |
+| Media engine | `remade-ffmpeg` 0.9.9 | Demux, decode, encode, filter, mux and stream copy |
+| Bindings | PyO3 (`native/`) | In-process Python API; GIL released for engine work |
+| Playback | `flet-video` + `flet-audio` | Source and result preview |
+| Capture | `flet-camera` + `flet-audio-recorder` | Input acquisition |
+| Storage | Flet tiered storage | Durable outputs in data, regenerable cache separately |
 
----
+Outputs are written to app data, not throw-away cache. Clearing previews does
+not delete a user's exports.
 
-## Legal Disclaimer
+## Build from source
 
-Remade FFmpeg is an independent, unofficial front-end. It is not affiliated with,
-endorsed by, or sponsored by the FFmpeg project, Remade FFmpeg, Remade With Rust,
-or Mata Network. FFmpeg is a trademark of Fabrice Bellard.
+```bash
+uv sync --group dev
+uv run flet run
+```
 
+Quality gates:
 
+```bash
+uvx ruff@0.17.1 check src tests scripts
+uvx ruff@0.17.1 format --check src tests scripts
+uvx pytest -q
+cargo fmt --manifest-path native/Cargo.toml -- --check
+cargo clippy --manifest-path native/Cargo.toml --lib -- -D warnings
+```
+
+Release artifacts are built by `.github/workflows/app.yml` on a tag. Desktop
+packaging lives in `scripts/package_linux.py` and `scripts/package_windows.py`;
+checksums come from `scripts/generate_checksums.py`.
+
+## Legal
+
+Remade FFmpeg is an independent, unofficial front-end. It is not affiliated
+with, endorsed by, or sponsored by the FFmpeg project, Remade FFmpeg, Remade
+With Rust, or Mata Network. FFmpeg is a trademark of Fabrice Bellard. H.264,
+H.265, AAC and other codecs may require separate patent licenses in some
+jurisdictions; this app does not grant those rights. See the in-app licenses for
+every bundled component.

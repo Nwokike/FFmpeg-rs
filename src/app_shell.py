@@ -1,4 +1,9 @@
-"""Application shell: adaptive navigation, brand header and screen body."""
+"""Stable application shell: header, navigation, jobs, banner and content host.
+
+The shell is built once. Screen changes replace only the content host; job
+progress updates chrome without rebuilding the page. A theme or window-class
+change rebuilds the shell (rare) so custom colours and layout stay correct.
+"""
 
 from __future__ import annotations
 
@@ -6,33 +11,39 @@ from pathlib import Path
 
 import flet as ft
 
+from components.ui import divider, icon_button
 from core import theme, tokens
 from core.assets import app_icon_svg
 from core.constants import APP_NAME, APP_VERSION
 
 _TABS = (
     ("Home", ft.Icons.HOME_OUTLINED, ft.Icons.HOME_ROUNDED),
-    ("Console", ft.Icons.TERMINAL_OUTLINED, ft.Icons.TERMINAL_ROUNDED),
-    ("Queue", ft.Icons.WORK_HISTORY_OUTLINED, ft.Icons.WORK_HISTORY_ROUNDED),
+    ("History", ft.Icons.HISTORY_OUTLINED, ft.Icons.HISTORY_ROUNDED),
     ("Settings", ft.Icons.SETTINGS_OUTLINED, ft.Icons.SETTINGS_ROUNDED),
 )
+_TAB_VIEWS = ("home", "history", "settings")
 
 _TITLES = {
-    "home": "Home",
-    "console": "Console",
-    "queue": "Queue",
-    "settings": "Settings",
-    "inspector": "Inspector",
-    "convert": "Convert",
-    "remux": "Remux",
-    "trim": "Trim",
-    "filters": "Filters",
-    "targets": "Targets",
-    "catalog": "Catalog",
+    "home": ("Home", "Your on-device media studio"),
+    "history": ("History", "Every export, kept on this device"),
+    "settings": ("Settings", "Studio, storage and privacy"),
+    "inspector": ("Details", "Everything the engine knows"),
+    "convert": ("Convert", "Any output the engine can write"),
+    "compress": ("Compress", "Fit a size limit"),
+    "trim": ("Trim", "Cut exactly the part you want"),
+    "filters": ("Filters", "Shape the picture and sound"),
+    "extract": ("Extract", "Audio, stills and GIFs"),
+    "remux": ("Remux", "Change container, keep quality"),
+    "watermark": ("Watermark", "Overlay an image"),
+    "targets": ("Targets", "Every output this file can become"),
+    "catalog": ("Catalog", "Codecs and containers"),
+    "console": ("Console", "FFmpeg-style command cells"),
+    "advanced": ("Advanced", "Power tools and diagnostics"),
+    "help": ("Help", "Guides and engine limits"),
 }
 
 
-def _icon(page: ft.Page, size: int = 32) -> ft.Control:
+def _icon(size: int = 32) -> ft.Control:
     return ft.Image(
         src=app_icon_svg(),
         width=size,
@@ -41,475 +52,561 @@ def _icon(page: ft.Page, size: int = 32) -> ft.Control:
     )
 
 
-def _theme_button(controller) -> ft.Control:
-    page = controller.page
-    icon = {
-        "system": ft.Icons.BRIGHTNESS_AUTO_ROUNDED,
-        "light": ft.Icons.LIGHT_MODE_ROUNDED,
-        "dark": ft.Icons.DARK_MODE_ROUNDED,
-    }[controller.state.theme_mode]
-    label = {
-        "system": "System theme",
-        "light": "Light theme",
-        "dark": "Dark theme",
-    }[controller.state.theme_mode]
-    return ft.IconButton(
-        icon=icon,
-        icon_size=tokens.ICON_MD,
-        icon_color=theme.primary(page),
-        tooltip=f"{label} · tap to switch",
-        on_click=lambda _e: controller.cycle_theme(),
-    )
+class AppShell:
+    def __init__(self, controller) -> None:
+        self.controller = controller
+        self.page = controller.page
+        self._layout_class = self._window_class()
+        self._banner_state: tuple | None = None
+        self._nav_state: tuple | None = None
+        self._build_root()
 
+    # ── root construction ──────────────────────────────────────────────────
+    def _window_class(self) -> str:
+        width = self.page.width or 400
+        if width < 600:
+            return "compact"
+        if width < 900:
+            return "medium"
+        return "wide"
 
-def _version_chip(controller) -> ft.Control:
-    """Current version, or the house Update pill when the feed is ahead."""
-    page = controller.page
-    if controller.state.update_available:
-        data = controller.state.update_data or {}
-        label = (
-            "News" if data.get("type") == "announcement" else f"Update: v{data.get('version', '')}"
+    def _build_root(self) -> None:
+        self._layout_class = self._window_class()
+        self.body_host = ft.Container(expand=True)
+        self.banner_slot = ft.Container(
+            height=0,
+            visible=False,
+            bgcolor=theme.surface(self.page),
+            border=ft.Border.only(top=ft.BorderSide(1, theme.border(self.page))),
+            padding=ft.Padding.symmetric(vertical=tokens.SPACE_XS),
+            alignment=ft.Alignment.CENTER,
         )
-        return ft.Container(
-            content=ft.Row(
+        self.notice = ft.Container(visible=False)
+        self.running_banner = ft.Container(visible=False)
+        self.header = self._build_header()
+        self.nav_host = ft.Container()
+        composed = self._compose_root()
+        # Flet 1.1.4's web client never paints a SafeArea root.
+        self.root = composed if self.page.web else ft.SafeArea(content=composed, expand=True)
+        self._sync_nav()
+        self._sync_banner(force=True)
+
+    def _compose_root(self) -> ft.Control:
+        if self._layout_class == "compact":
+            return ft.Column(
                 controls=[
-                    ft.Text(
-                        label,
-                        size=tokens.FONT_XXS,
-                        weight=ft.FontWeight.BOLD,
-                        color=theme.primary(page),
-                        no_wrap=True,
-                    ),
-                    ft.Container(
-                        width=6,
-                        height=6,
-                        border_radius=3,
-                        bgcolor=theme.primary(page),
-                    ),
+                    self.header,
+                    self.notice,
+                    self.running_banner,
+                    self.body_host,
+                    self.banner_slot,
+                    self.nav_host,
                 ],
-                spacing=tokens.HEADER_DOT_SPACING,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
-            ),
-            padding=ft.Padding(
-                tokens.CHIP_PADDING_H,
-                tokens.CHIP_PADDING_V,
-                tokens.CHIP_PADDING_H,
-                tokens.CHIP_PADDING_V,
-            ),
-            border_radius=tokens.HEADER_RADIUS,
-            bgcolor=ft.Colors.with_opacity(tokens.OPACITY_CHIP, theme.primary(page)),
-            border=ft.Border.all(tokens.BORDER_WIDTH_EMPHASIS, theme.primary(page)),
-            ink=True,
-            tooltip="New update available · tap for the changelog",
-            on_click=lambda _e: controller.open_update_dialog(),
-        )
-    return ft.Container(
-        content=ft.Text(
-            f"v{APP_VERSION}",
-            size=tokens.FONT_XXS,
-            weight=ft.FontWeight.BOLD,
-            color=theme.text_dim(page),
-            no_wrap=True,
-        ),
-        padding=ft.Padding(
-            tokens.CHIP_PADDING_H,
-            tokens.CHIP_PADDING_V,
-            tokens.CHIP_PADDING_H,
-            tokens.CHIP_PADDING_V,
-        ),
-        border_radius=tokens.HEADER_RADIUS,
-        bgcolor=ft.Colors.with_opacity(tokens.OPACITY_LIGHT, theme.text_dim(page)),
-        ink=True,
-        tooltip="What's New · version and changelog",
-        on_click=lambda _e: controller.open_update_dialog(),
-    )
-
-
-def _help_button(controller) -> ft.Control:
-    page = controller.page
-    return ft.IconButton(
-        icon=ft.Icons.HELP_OUTLINE_ROUNDED,
-        icon_size=tokens.ICON_MD,
-        icon_color=theme.text(page),
-        tooltip="Help & shortcuts (F1)",
-        on_click=lambda _e: _open_help(controller),
-    )
-
-
-def _open_help(controller) -> None:
-    from screens.help import show_help
-
-    show_help(controller)
-
-
-def _header(controller, title: str | None = None) -> ft.Control:
-    page = controller.page
-    tool = controller.state.active_view not in ("home", "console", "queue", "settings")
-    leading: list[ft.Control] = []
-    if tool:
-        leading.append(
-            ft.IconButton(
-                icon=ft.Icons.ARROW_BACK_ROUNDED,
-                icon_size=tokens.ICON_MD,
-                icon_color=theme.text(page),
-                tooltip="Back",
-                on_click=lambda _e: controller.back(),
+                spacing=0,
+                expand=True,
             )
-        )
-    else:
-        leading.append(_icon(page, 34))
-    leading.append(
-        ft.Column(
+        return ft.Column(
             controls=[
-                ft.Text(
-                    title or _TITLES.get(controller.state.active_view, APP_NAME),
-                    size=tokens.FONT_LG,
-                    weight=ft.FontWeight.BOLD,
-                    color=theme.text(page),
+                self.header,
+                self.notice,
+                self.running_banner,
+                ft.Row(
+                    controls=[self.nav_host, self.body_host],
+                    spacing=0,
+                    expand=True,
+                    vertical_alignment=ft.CrossAxisAlignment.STRETCH,
                 ),
-                ft.Text(
-                    APP_NAME,
-                    size=tokens.FONT_XS,
-                    color=theme.text_dim(page),
-                ),
+                self.banner_slot,
             ],
             spacing=0,
             expand=True,
         )
-    )
-    trailing: list[ft.Control] = [
-        _version_chip(controller),
-        _help_button(controller),
-        _theme_button(controller),
-    ]
-    return ft.Container(
-        content=ft.Row(
-            controls=[*leading, *trailing],
-            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-            spacing=tokens.SPACE_SM,
-        ),
-        padding=ft.Padding.symmetric(horizontal=tokens.SPACE_MD, vertical=tokens.SPACE_SM),
-        bgcolor=theme.surface(page),
-    )
 
-
-def _engine_strip(controller) -> ft.Control:
-    page = controller.page
-    st = controller.state
-    if st.engine_error:
-        text = "Engine not loaded"
-        color = theme.warn(page)
-        icon = ft.Icons.ERROR_OUTLINE
-    else:
-        text = (
-            f"remade-ffmpeg {st.engine_version} · {st.codec_count} codecs · "
-            f"{st.format_count} containers"
+    def _build_header(self) -> ft.Control:
+        page = self.page
+        self.back_button = ft.IconButton(
+            icon=ft.Icons.ARROW_BACK_ROUNDED,
+            icon_size=tokens.ICON_MD,
+            icon_color=theme.text(page),
+            tooltip="Back",
+            visible=False,
+            on_click=lambda _e: self.controller.back(),
         )
-        color = theme.text_dim(page)
-        icon = ft.Icons.MEMORY
-    return ft.Container(
-        content=ft.Row(
-            controls=[
-                ft.Icon(icon, size=tokens.ICON_XS, color=color),
-                ft.Text(text, size=tokens.FONT_XS, color=color, expand=True),
-            ],
-            spacing=tokens.SPACE_XS,
-        ),
-        padding=ft.Padding.symmetric(horizontal=tokens.SPACE_MD, vertical=tokens.SPACE_XS),
-        bgcolor=theme.surface_alt(page),
-        border=ft.Border.only(bottom=ft.BorderSide(1, theme.border(page))),
-    )
-
-
-def _notice(controller) -> ft.Control:
-    st = controller.state
-    text = st.error or st.message
-    if not text:
-        return ft.Container(height=0)
-    page = controller.page
-    is_error = bool(st.error)
-    return ft.Container(
-        content=ft.Row(
-            controls=[
-                ft.Icon(
-                    ft.Icons.ERROR_OUTLINE if is_error else ft.Icons.INFO_OUTLINE,
-                    size=tokens.ICON_SM,
-                    color=theme.warn(page) if is_error else theme.primary(page),
-                ),
-                ft.Text(
-                    text,
-                    size=tokens.FONT_XS,
-                    color=theme.warn(page) if is_error else theme.text_dim(page),
-                    expand=True,
-                    selectable=is_error,
-                ),
-            ],
-            spacing=tokens.SPACE_SM,
-        ),
-        padding=ft.Padding.symmetric(horizontal=tokens.SPACE_MD, vertical=tokens.SPACE_XS),
-        bgcolor=theme.surface_alt(page),
-        border=ft.Border.only(bottom=ft.BorderSide(1, theme.border(page))),
-    )
-
-
-def _running_banner(controller) -> ft.Control:
-    running = next((job for job in controller.state.jobs if job.running), None)
-    if running is None:
-        return ft.Container(height=0)
-    page = controller.page
-    progress = (
-        ft.ProgressBar(value=running.progress, color=theme.primary(page), expand=True)
-        if running.progress is not None
-        else ft.ProgressBar(color=theme.primary(page), expand=True)
-    )
-    controls: list[ft.Control] = [
-        ft.Icon(ft.Icons.SYNC_ROUNDED, size=tokens.ICON_SM, color=theme.primary(page)),
-        ft.Column(
-            controls=[
-                ft.Text(
-                    f"{running.op}: {Path(running.output_path).name}",
-                    size=tokens.FONT_SM,
-                    color=theme.text(page),
-                    max_lines=1,
-                    overflow=ft.TextOverflow.ELLIPSIS,
-                ),
-                progress,
-            ],
-            spacing=2,
-            expand=True,
-        ),
-    ]
-    if running.cancellable:
-        controls.append(
-            ft.IconButton(
-                icon=ft.Icons.CLOSE_ROUNDED,
-                icon_size=tokens.ICON_SM,
-                tooltip="Cancel",
-                on_click=lambda _e: controller.cancel_job(running.id),
-            )
+        self.logo = ft.Container(
+            content=_icon(32),
+            width=36,
+            height=36,
+            visible=True,
         )
-    return ft.Container(
-        content=ft.Row(
-            controls=controls,
-            spacing=tokens.SPACE_SM,
-            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-        ),
-        padding=ft.Padding.symmetric(horizontal=tokens.SPACE_MD, vertical=tokens.SPACE_XS),
-        bgcolor=ft.Colors.with_opacity(tokens.OPACITY_LIGHT, theme.primary(page)),
-        border=ft.Border.only(bottom=ft.BorderSide(1, theme.border(page))),
-        ink=True,
-        on_click=lambda _e: controller.select_tab(2),
-    )
-
-
-def _nav_badge(page: ft.Page, icon: ft.IconData, count: int) -> ft.Control:
-    if count <= 0:
-        return icon
-    return ft.Badge(
-        content=ft.Icon(icon),
-        label=str(count),
-        bgcolor=theme.primary(page),
-        text_color=theme.on_primary(page),
-    )
-
-
-def _nav(controller) -> ft.Control:
-    page = controller.page
-    width = page.width or 400
-    active = controller.state.active_tab
-    queue_count = sum(1 for job in controller.state.jobs if not job.finished)
-    destinations = [
-        ft.NavigationBarDestination(
-            icon=_nav_badge(page, icon, queue_count) if label == "Queue" else icon,
-            selected_icon=(
-                _nav_badge(page, selected, queue_count) if label == "Queue" else selected
+        self.title_text = ft.Text(
+            APP_NAME,
+            size=tokens.FONT_LG,
+            weight=ft.FontWeight.W_700,
+            color=theme.text(page),
+            no_wrap=True,
+        )
+        self.subtitle_text = ft.Text(
+            "",
+            size=tokens.FONT_XXS,
+            color=theme.text_dim(page),
+            no_wrap=True,
+        )
+        self.jobs_badge_text = ft.Text(
+            "",
+            size=tokens.FONT_XXS,
+            weight=ft.FontWeight.W_700,
+            color=theme.on_primary(page),
+            no_wrap=True,
+        )
+        self.jobs_chip = ft.Container(
+            content=ft.Row(
+                controls=[
+                    ft.Icon(
+                        ft.Icons.BOLT_ROUNDED,
+                        size=tokens.ICON_XS,
+                        color=theme.primary(page),
+                    ),
+                    self.jobs_badge_text,
+                ],
+                spacing=4,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
-            label=label,
+            padding=ft.Padding.symmetric(horizontal=10, vertical=6),
+            border_radius=tokens.RADIUS_PILL,
+            bgcolor=ft.Colors.with_opacity(tokens.OPACITY_MEDIUM, theme.primary(page)),
+            visible=False,
+            ink=True,
+            on_click=lambda _e: self.controller.open_jobs(),
         )
-        for label, icon, selected in _TABS
-    ]
-    if width < 600:
-        return ft.NavigationBar(
-            destinations=destinations,
-            selected_index=active,
-            on_change=lambda e: controller.select_tab(int(e.control.selected_index)),
-            bgcolor=theme.surface(page),
-            indicator_color=ft.Colors.with_opacity(tokens.OPACITY_MEDIUM, theme.primary(page)),
-            label_behavior=ft.NavigationBarLabelBehavior.ALWAYS_SHOW,
-        )
-    rail = ft.NavigationRail(
-        destinations=[
-            ft.NavigationRailDestination(
-                icon=_nav_badge(page, icon, queue_count) if label == "Queue" else icon,
-                selected_icon=(
-                    _nav_badge(page, selected, queue_count) if label == "Queue" else selected
-                ),
-                label=label,
-            )
-            for label, icon, selected in _TABS
-        ],
-        selected_index=active,
-        label_type=ft.NavigationRailLabelType.ALL,
-        min_width=tokens.SIDEBAR_RAIL_WIDTH,
-        group_alignment=-0.9,
-        indicator_color=ft.Colors.with_opacity(tokens.OPACITY_MEDIUM, theme.primary(page)),
-        on_change=lambda e: controller.select_tab(int(e.control.selected_index)),
-    )
-    if width >= 840:
         return ft.Container(
+            content=ft.Row(
+                controls=[
+                    self.back_button,
+                    self.logo,
+                    ft.Column(
+                        controls=[self.title_text, self.subtitle_text],
+                        spacing=0,
+                        expand=True,
+                        tight=True,
+                    ),
+                    self.jobs_chip,
+                    icon_button(
+                        page,
+                        ft.Icons.HELP_OUTLINE_ROUNDED,
+                        tooltip="Help",
+                        on_click=lambda _e: self.controller.open_help(),
+                    ),
+                    icon_button(
+                        page,
+                        ft.Icons.BRIGHTNESS_6_ROUNDED,
+                        tooltip="Switch theme",
+                        on_click=lambda _e: self.controller.cycle_theme(),
+                    ),
+                    icon_button(
+                        page,
+                        ft.Icons.MORE_HORIZ_ROUNDED,
+                        tooltip="More",
+                        on_click=lambda _e: self.controller.open_menu(),
+                    ),
+                ],
+                spacing=tokens.SPACE_SM,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            ),
+            padding=ft.Padding.symmetric(horizontal=tokens.SPACE_LG, vertical=tokens.SPACE_SM),
+            bgcolor=theme.bg(page),
+        )
+
+    # ── navigation ─────────────────────────────────────────────────────────
+    def _nav_index(self) -> int:
+        view = self.controller.state.active_view
+        return _TAB_VIEWS.index(view) if view in _TAB_VIEWS else 0
+
+    def _sync_nav(self) -> None:
+        queue_count = sum(1 for job in self.controller.state.jobs if not job.finished)
+        state = (self._layout_class, self._nav_index(), queue_count)
+        if state == self._nav_state and self.nav_host.content is not None:
+            return
+        self._nav_state = state
+        if self._layout_class == "compact":
+            self.nav_host.content = ft.NavigationBar(
+                destinations=[
+                    ft.NavigationBarDestination(
+                        icon=icon,
+                        selected_icon=selected,
+                        label=label,
+                    )
+                    for label, icon, selected in _TABS
+                ],
+                selected_index=self._nav_index(),
+                on_change=lambda e: self.controller.select_tab(int(e.control.selected_index)),
+                bgcolor=theme.surface(self.page),
+                indicator_color=ft.Colors.with_opacity(
+                    tokens.OPACITY_MEDIUM, theme.primary(self.page)
+                ),
+                label_behavior=ft.NavigationBarLabelBehavior.ALWAYS_SHOW,
+            )
+            self.nav_host.width = None
+            return
+
+        if self._layout_class == "medium":
+            self.nav_host.content = ft.Container(
+                content=ft.NavigationRail(
+                    destinations=[
+                        ft.NavigationRailDestination(
+                            icon=icon,
+                            selected_icon=selected,
+                            label=label,
+                        )
+                        for label, icon, selected in _TABS
+                    ],
+                    selected_index=self._nav_index(),
+                    label_type=ft.NavigationRailLabelType.ALL,
+                    min_width=tokens.SIDEBAR_RAIL_WIDTH,
+                    group_alignment=-0.9,
+                    bgcolor=theme.surface(self.page),
+                    indicator_color=ft.Colors.with_opacity(
+                        tokens.OPACITY_MEDIUM, theme.primary(self.page)
+                    ),
+                    on_change=lambda e: self.controller.select_tab(int(e.control.selected_index)),
+                ),
+                border=ft.Border.only(right=ft.BorderSide(1, theme.border(self.page))),
+            )
+            self.nav_host.width = tokens.SIDEBAR_RAIL_WIDTH
+            return
+
+        active = self._nav_index()
+        items: list[ft.Control] = []
+        for index, (label, icon, selected) in enumerate(_TABS):
+            chosen = index == active
+            items.append(
+                ft.Container(
+                    content=ft.Row(
+                        controls=[
+                            ft.Icon(
+                                selected if chosen else icon,
+                                size=tokens.ICON_MD,
+                                color=theme.primary(self.page)
+                                if chosen
+                                else theme.text_dim(self.page),
+                            ),
+                            ft.Text(
+                                label,
+                                size=tokens.FONT_SM,
+                                weight=ft.FontWeight.W_600 if chosen else ft.FontWeight.W_400,
+                                color=theme.text(self.page)
+                                if chosen
+                                else theme.text_dim(self.page),
+                            ),
+                        ],
+                        spacing=tokens.SPACE_MD,
+                    ),
+                    padding=ft.Padding.symmetric(
+                        horizontal=tokens.SPACE_MD, vertical=tokens.SPACE_MD
+                    ),
+                    border_radius=tokens.RADIUS_MD,
+                    bgcolor=ft.Colors.with_opacity(tokens.OPACITY_MEDIUM, theme.primary(self.page))
+                    if chosen
+                    else None,
+                    ink=True,
+                    on_click=lambda _e, i=index: self.controller.select_tab(i),
+                )
+            )
+        self.nav_host.content = ft.Container(
             content=ft.Column(
                 controls=[
-                    ft.Container(height=tokens.SPACE_SM),
-                    *[
-                        ft.Container(
-                            content=ft.Row(
-                                controls=[
-                                    ft.Icon(
-                                        selected if i == active else icon,
-                                        size=tokens.ICON_MD,
-                                        color=theme.primary(page)
-                                        if i == active
-                                        else theme.text_dim(page),
-                                    ),
-                                    ft.Text(label, size=tokens.FONT_SM),
-                                    ft.Container(expand=True),
-                                    *(
-                                        [
-                                            ft.Container(
-                                                content=ft.Text(
-                                                    str(queue_count),
-                                                    size=tokens.FONT_XXS,
-                                                    weight=ft.FontWeight.BOLD,
-                                                    color=theme.on_primary(page),
-                                                ),
-                                                padding=ft.Padding(6, 1, 6, 1),
-                                                border_radius=tokens.RADIUS_PILL,
-                                                bgcolor=theme.primary(page),
-                                            )
-                                        ]
-                                        if label == "Queue" and queue_count > 0
-                                        else []
-                                    ),
-                                ],
-                                spacing=tokens.SPACE_MD,
-                            ),
-                            padding=ft.Padding.symmetric(
-                                horizontal=tokens.SPACE_MD, vertical=tokens.SPACE_SM
-                            ),
-                            border_radius=tokens.RADIUS_MD,
-                            bgcolor=ft.Colors.with_opacity(
-                                tokens.OPACITY_MEDIUM, theme.primary(page)
-                            )
-                            if i == active
-                            else None,
-                            ink=True,
-                            on_click=lambda _e, i=i: controller.select_tab(i),
-                        )
-                        for i, (label, icon, selected) in enumerate(_TABS)
-                    ],
+                    ft.Container(height=tokens.SPACE_MD),
+                    *items,
+                    divider(self.page, vertical_padding=tokens.SPACE_MD),
+                    ft.Container(
+                        content=ft.Row(
+                            controls=[
+                                ft.Icon(
+                                    ft.Icons.TUNE_ROUNDED,
+                                    size=tokens.ICON_MD,
+                                    color=theme.text_dim(self.page),
+                                ),
+                                ft.Text(
+                                    "Advanced",
+                                    size=tokens.FONT_SM,
+                                    color=theme.text_dim(self.page),
+                                ),
+                            ],
+                            spacing=tokens.SPACE_MD,
+                        ),
+                        padding=ft.Padding.symmetric(
+                            horizontal=tokens.SPACE_MD, vertical=tokens.SPACE_MD
+                        ),
+                        border_radius=tokens.RADIUS_MD,
+                        ink=True,
+                        on_click=lambda _e: self.controller.navigate("advanced"),
+                    ),
                     ft.Container(expand=True),
+                    ft.Text(
+                        f"v{APP_VERSION}",
+                        size=tokens.FONT_XXS,
+                        color=theme.text_faint(self.page),
+                    ),
+                    ft.Container(height=tokens.SPACE_SM),
                 ],
                 spacing=tokens.SPACE_XS,
                 expand=True,
             ),
             width=tokens.SIDEBAR_EXPANDED_WIDTH,
-            bgcolor=theme.surface(page),
-            border=ft.Border.only(right=ft.BorderSide(1, theme.border(page))),
-            padding=ft.Padding.symmetric(horizontal=tokens.SPACE_SM, vertical=tokens.SPACE_SM),
+            bgcolor=theme.surface(self.page),
+            border=ft.Border.only(right=ft.BorderSide(1, theme.border(self.page))),
+            padding=ft.Padding.symmetric(horizontal=tokens.SPACE_SM),
         )
-    return rail
+        self.nav_host.width = tokens.SIDEBAR_EXPANDED_WIDTH
 
+    # ── refresh ────────────────────────────────────────────────────────────
+    def mount(self) -> None:
+        self.page.controls.clear()
+        self.page.add(self.root)
+        self.refresh(force=True)
+        self.page.update()
 
-def _body(controller) -> ft.Control:
-    view = controller.state.active_view
-    if not controller.state.onboarding_done:
-        from screens.onboarding import build_onboarding
+    def rebuild(self) -> None:
+        self._nav_state = None
+        self._build_root()
+        self.page.controls.clear()
+        self.page.add(self.root)
+        self.refresh(force=True)
+        self.page.update()
 
-        return build_onboarding(controller)
-    if view == "home":
-        from screens.home import build_home
+    def refresh(
+        self,
+        *,
+        content: bool = True,
+        chrome: bool = True,
+        force: bool = False,
+    ) -> None:
+        if not self.page.controls:
+            return
+        if self._window_class() != self._layout_class:
+            self.rebuild()
+            return
+        st = self.controller.state
+        if force or content:
+            self.body_host.content = self._body()
+        if force or chrome:
+            self._sync_header()
+            self._sync_notice()
+            self._sync_running()
+            self._sync_banner()
+            self._sync_nav()
+            self.header.visible = st.onboarding_done
+            self.nav_host.visible = st.onboarding_done
+        self.page.update()
 
-        return build_home(controller)
-    if view == "inspector":
-        from screens.inspector import build_inspector
+    def refresh_banner(self) -> None:
+        self._sync_banner(force=True)
+        self.page.update()
 
-        return build_inspector(controller)
-    if view == "targets":
-        from screens.targets import build_targets
+    def _body(self) -> ft.Control:
+        st = self.controller.state
+        if not st.onboarding_done:
+            from screens.onboarding import build_onboarding
 
-        return build_targets(controller)
-    if view == "catalog":
-        from screens.catalog import build_catalog
+            return build_onboarding(self.controller)
+        view = st.active_view
+        from screens import (
+            advanced,
+            catalog,
+            compress,
+            console,
+            convert,
+            extract,
+            filters,
+            history,
+            home,
+            inspector,
+            remux,
+            settings,
+            targets,
+            trim,
+            watermark,
+        )
 
-        return build_catalog(controller)
-    if view == "convert":
-        from screens.convert import build_convert
+        builders = {
+            "home": home.build_home,
+            "history": history.build_history,
+            "settings": settings.build_settings,
+            "inspector": inspector.build_inspector,
+            "convert": convert.build_convert,
+            "compress": compress.build_compress,
+            "trim": trim.build_trim,
+            "filters": filters.build_filters,
+            "extract": extract.build_extract,
+            "remux": remux.build_remux,
+            "watermark": watermark.build_watermark,
+            "targets": targets.build_targets,
+            "catalog": catalog.build_catalog,
+            "console": console.build_console,
+            "advanced": advanced.build_advanced,
+        }
+        builder = builders.get(view, home.build_home)
+        return builder(self.controller)
 
-        return build_convert(controller)
-    if view == "remux":
-        from screens.remux import build_remux
+    def _sync_header(self) -> None:
+        st = self.controller.state
+        tool = st.active_view not in _TAB_VIEWS
+        self.back_button.visible = tool and st.onboarding_done
+        self.logo.visible = not tool
+        title, subtitle = _TITLES.get(st.active_view, (APP_NAME, ""))
+        if not st.onboarding_done:
+            title, subtitle = APP_NAME, "Set up your studio"
+        self.title_text.value = title
+        self.subtitle_text.value = subtitle
+        active_jobs = [job for job in st.jobs if not job.finished]
+        if active_jobs:
+            running = next((job for job in active_jobs if job.running), None)
+            if running is not None:
+                self.jobs_badge_text.value = (
+                    f"Working · {len(active_jobs)}" if len(active_jobs) > 1 else "Working"
+                )
+            else:
+                self.jobs_badge_text.value = f"{len(active_jobs)} queued"
+            self.jobs_chip.visible = True
+        else:
+            self.jobs_chip.visible = False
 
-        return build_remux(controller)
-    if view == "trim":
-        from screens.trim import build_trim
+    def _sync_notice(self) -> None:
+        st = self.controller.state
+        text = st.error or st.message
+        if not text:
+            self.notice.visible = False
+            self.notice.content = None
+            return
+        is_error = bool(st.error)
+        self.notice.content = ft.Container(
+            content=ft.Row(
+                controls=[
+                    ft.Icon(
+                        ft.Icons.ERROR_OUTLINE if is_error else ft.Icons.INFO_OUTLINE_ROUNDED,
+                        size=tokens.ICON_SM,
+                        color=theme.danger(self.page) if is_error else theme.primary(self.page),
+                    ),
+                    ft.Text(
+                        text,
+                        size=tokens.FONT_XS,
+                        color=theme.text(self.page),
+                        expand=True,
+                        selectable=is_error,
+                        max_lines=4,
+                    ),
+                    ft.IconButton(
+                        icon=ft.Icons.CLOSE_ROUNDED,
+                        icon_size=tokens.ICON_SM,
+                        tooltip="Dismiss",
+                        on_click=lambda _e: self.controller.clear_notice(),
+                    ),
+                ],
+                spacing=tokens.SPACE_SM,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            ),
+            padding=ft.Padding.symmetric(horizontal=tokens.SPACE_LG, vertical=tokens.SPACE_SM),
+            bgcolor=ft.Colors.with_opacity(0.08, theme.danger(self.page))
+            if is_error
+            else ft.Colors.with_opacity(0.06, theme.primary(self.page)),
+            border=ft.Border.only(bottom=ft.BorderSide(1, theme.border(self.page))),
+        )
+        self.notice.visible = True
 
-        return build_trim(controller)
-    if view == "filters":
-        from screens.filters import build_filters
+    def _sync_running(self) -> None:
+        running = next((job for job in self.controller.state.jobs if job.running), None)
+        if running is None:
+            self.running_banner.visible = False
+            self.running_banner.content = None
+            return
+        name = Path(running.output_path).name or running.title
+        if running.progress is not None:
+            indicator = ft.ProgressBar(
+                value=running.progress,
+                color=theme.primary(self.page),
+                bgcolor=ft.Colors.with_opacity(0.10, theme.primary(self.page)),
+                height=4,
+            )
+        else:
+            indicator = ft.ProgressBar(
+                color=theme.primary(self.page),
+                bgcolor=ft.Colors.with_opacity(0.10, theme.primary(self.page)),
+                height=4,
+            )
+        self.running_banner.content = ft.Container(
+            content=ft.Row(
+                controls=[
+                    ft.ProgressRing(
+                        width=18,
+                        height=18,
+                        stroke_width=2.5,
+                        color=theme.primary(self.page),
+                    ),
+                    ft.Column(
+                        controls=[
+                            ft.Text(
+                                f"{running.title} · {name}",
+                                size=tokens.FONT_XS,
+                                color=theme.text(self.page),
+                                max_lines=1,
+                                overflow=ft.TextOverflow.ELLIPSIS,
+                            ),
+                            indicator,
+                        ],
+                        spacing=4,
+                        expand=True,
+                    ),
+                    *(
+                        [
+                            ft.IconButton(
+                                icon=ft.Icons.CLOSE_ROUNDED,
+                                icon_size=tokens.ICON_SM,
+                                tooltip="Cancel",
+                                on_click=lambda _e: self.controller.cancel_job(running.id),
+                            )
+                        ]
+                        if running.cancellable
+                        else []
+                    ),
+                ],
+                spacing=tokens.SPACE_SM,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            ),
+            padding=ft.Padding.symmetric(horizontal=tokens.SPACE_LG, vertical=tokens.SPACE_XS),
+            bgcolor=ft.Colors.with_opacity(0.06, theme.primary(self.page)),
+            border=ft.Border.only(bottom=ft.BorderSide(1, theme.border(self.page))),
+            ink=True,
+            on_click=lambda _e: self.controller.open_jobs(),
+        )
+        self.running_banner.visible = True
 
-        return build_filters(controller)
-    if view == "console":
-        from screens.console import build_console
-
-        return build_console(controller)
-    if view == "queue":
-        from screens.queue import build_queue
-
-        return build_queue(controller)
-    from screens.settings import build_settings
-
-    return build_settings(controller)
+    def _sync_banner(self, *, force: bool = False) -> None:
+        st = self.controller.state
+        ads = self.controller.ads
+        eligible = (
+            st.onboarding_done and st.active_view in _TAB_VIEWS and ads.mobile() and ads.can_request
+        )
+        state = (eligible, ads.can_request, st.active_view in _TAB_VIEWS)
+        if not force and state == self._banner_state:
+            return
+        self._banner_state = state
+        if not eligible:
+            # Keep one banner mounted across main-tab visits; hiding it is not
+            # a reason to request a fresh ad every time a tool closes.
+            if ads.mobile() and ads.can_request and self.banner_slot.content is not None:
+                self.banner_slot.visible = False
+                self.banner_slot.height = 0
+            else:
+                self.banner_slot.content = None
+                self.banner_slot.height = 0
+                self.banner_slot.visible = False
+            return
+        if self.banner_slot.content is None:
+            ads.mount_banner(self.banner_slot)
+        else:
+            self.banner_slot.height = 62
+            self.banner_slot.visible = True
 
 
 def build_shell(controller) -> ft.Control:
-    page = controller.page
-    view = controller.state.active_view
-    tab_view = view in ("home", "console", "queue", "settings") and controller.state.onboarding_done
-
-    body = ft.Container(
-        content=_body(controller),
-        expand=True,
-        padding=ft.Padding.symmetric(horizontal=tokens.SPACE_MD),
-        bgcolor=theme.bg(page),
-    )
-    if tab_view and (page.width or 400) >= 600:
-        body = ft.Row(
-            controls=[_nav(controller), body],
-            expand=True,
-            spacing=0,
-            vertical_alignment=ft.CrossAxisAlignment.START,
-        )
-    else:
-        body = ft.Column(
-            controls=[
-                body,
-                *([_nav(controller)] if tab_view else []),
-            ],
-            expand=True,
-            spacing=0,
-        )
-
-    return ft.SafeArea(
-        content=ft.Column(
-            controls=[
-                _header(controller),
-                _engine_strip(controller),
-                _notice(controller),
-                _running_banner(controller),
-                body,
-            ],
-            spacing=0,
-            expand=True,
-        ),
-        expand=True,
-    )
+    """Compatibility helper used by tests and older imports."""
+    return controller.shell.root if getattr(controller, "shell", None) else ft.Container()

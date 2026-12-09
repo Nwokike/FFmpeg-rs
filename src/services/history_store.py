@@ -46,6 +46,8 @@ def load() -> list[JobRecord]:
                 created_at=float(row.get("created_at", 0)),
                 finished_at=row.get("finished_at"),
                 output_size=row.get("output_size"),
+                input_size=row.get("input_size"),
+                label=str(row.get("label", "")),
             )
         except KeyError, TypeError, ValueError:
             continue
@@ -131,6 +133,8 @@ def save(jobs: list[JobRecord]) -> None:
             "created_at": job.created_at,
             "finished_at": job.finished_at,
             "output_size": job.output_size,
+            "input_size": job.input_size,
+            "label": job.label,
         }
         for job in jobs
         if job.finished

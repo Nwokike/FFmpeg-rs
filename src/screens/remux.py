@@ -1,4 +1,4 @@
-"""Remux: stream copy with the engine's real progress and cancellation."""
+"""Remux: change container, keep every stream, real progress and cancel."""
 
 from __future__ import annotations
 
@@ -6,7 +6,8 @@ from pathlib import Path
 
 import flet as ft
 
-from components.ui import card, empty, section
+from components import media as media_ui
+from components.ui import card, empty, primary_button, screen, section_header
 from core import targets as target_helpers
 from core import theme, tokens
 
@@ -14,117 +15,173 @@ from core import theme, tokens
 def build_remux(controller) -> ft.Control:
     page = controller.page
     st = controller.state
-    if not st.media_path or st.probe is None:
+    session = st.media
+    if session is None or session.facts is None:
         return empty(
             page,
-            "No media loaded",
-            "Choose a file to remux without re-encoding.",
+            "Choose media first",
+            "Remux changes the container without re-encoding the streams.",
             ft.FilledButton(
                 "Choose media",
-                icon=ft.Icons.FOLDER_OPEN,
-                on_click=lambda _e: page.run_task(controller.pick_media, "remux"),
+                icon=ft.Icons.FOLDER_OPEN_ROUNDED,
+                on_click=lambda _e: controller.request_media("remux"),
             ),
+            icon=ft.Icons.SWAP_HORIZ,
         )
     targets = [
         target
         for target in target_helpers.target_list(controller)
-        if target.fidelity == "copy" and target_helpers.carries_all(target)
+        if getattr(target, "fidelity", "") == "copy" and target_helpers.carries_all(target)
     ]
     if not targets:
         return empty(
             page,
-            "No lossless copy target",
-            "Every container the engine reports would drop a stream from this file.",
+            "No lossless target",
+            "Every container the engine reports would drop a stream from this file, "
+            "so a lossless remux is not offered.",
         )
     default = target_helpers.default_target(controller, targets)
     default_index = targets.index(default) if default in targets else 0
-    stored = st.draft.get("remux_target_index")
-    try:
-        current_index = int(stored)
-    except TypeError, ValueError:
-        current_index = default_index
-    if not 0 <= current_index < len(targets):
-        current_index = default_index
-    selected = {"index": current_index}
+    selected = {"index": default_index}
+    status = ft.Text("", size=tokens.FONT_XS, color=theme.text_dim(page))
+    target_host = ft.Column(spacing=tokens.SPACE_SM)
 
-    status = ft.Text("", size=tokens.FONT_SM, color=theme.text_dim(page))
-    writes = ft.Text("", size=tokens.FONT_XS, color=theme.text_dim(page))
-
-    def update_writes() -> None:
-        target = targets[selected["index"]]
-        extension = target_helpers.target_extension(target)
-        writes.value = f"Writes .{extension} with stream copy; every source stream is kept."
+    def cards() -> None:
+        controls: list[ft.Control] = []
+        for index, target in enumerate(targets):
+            chosen = index == selected["index"]
+            controls.append(
+                ft.Container(
+                    content=ft.Row(
+                        controls=[
+                            ft.Container(
+                                content=ft.Text(
+                                    target.format.upper(),
+                                    size=tokens.FONT_XXS,
+                                    weight=ft.FontWeight.W_700,
+                                    color=theme.on_primary(page) if chosen else theme.primary(page),
+                                ),
+                                width=54,
+                                height=38,
+                                border_radius=tokens.RADIUS_SM,
+                                bgcolor=theme.primary(page)
+                                if chosen
+                                else ft.Colors.with_opacity(
+                                    tokens.OPACITY_MEDIUM, theme.primary(page)
+                                ),
+                                alignment=ft.Alignment.CENTER,
+                            ),
+                            ft.Column(
+                                controls=[
+                                    ft.Text(
+                                        f".{target_helpers.target_extension(target)}",
+                                        size=tokens.FONT_SM,
+                                        weight=ft.FontWeight.W_600,
+                                        color=theme.text(page),
+                                    ),
+                                    ft.Text(
+                                        f"{len(getattr(target, 'streams', []) or [])} stream(s) kept",
+                                        size=tokens.FONT_XXS,
+                                        color=theme.text_dim(page),
+                                    ),
+                                ],
+                                spacing=1,
+                                expand=True,
+                            ),
+                            ft.Icon(
+                                ft.Icons.CHECK_CIRCLE_ROUNDED
+                                if chosen
+                                else ft.Icons.RADIO_BUTTON_UNCHECKED,
+                                color=theme.primary(page) if chosen else theme.text_faint(page),
+                                size=tokens.ICON_MD,
+                            ),
+                        ],
+                        spacing=tokens.SPACE_MD,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    padding=tokens.SPACE_MD,
+                    border_radius=tokens.RADIUS_MD,
+                    bgcolor=theme.surface_alt(page) if chosen else theme.surface(page),
+                    border=ft.Border.all(
+                        tokens.BORDER_WIDTH_EMPHASIS if chosen else tokens.HAIRLINE,
+                        theme.primary(page) if chosen else theme.border(page),
+                    ),
+                    ink=True,
+                    on_click=lambda _e, i=index: choose(i),
+                )
+            )
+        host = ft.ResponsiveRow(
+            controls=[ft.Container(content=item, col={"xs": 12, "sm": 6}) for item in controls],
+            spacing=tokens.SPACE_SM,
+            run_spacing=tokens.SPACE_SM,
+        )
+        target_host.controls = [host]
         try:
-            writes.update()
+            target_host.update()
         except Exception:
             pass
 
-    def run(_e=None) -> None:
+    def choose(index: int) -> None:
+        selected["index"] = index
+        cards()
+
+    def run(_event=None) -> None:
         target = targets[selected["index"]]
         output = controller.output_for(
-            f"{Path(st.media_path).stem}-remux",
+            f"{Path(session.path).stem}-remux",
             target_helpers.target_extension(target),
         )
-        controller.start_remux(st.media_path, str(output), target.format)
+        controller.start_remux(session.path, str(output), target.format)
         status.value = f"Queued {output.name}"
         status.color = theme.ok(page)
         page.update()
 
-    def choose(event) -> None:
-        selected["index"] = int(event.control.value)
-        st.draft["remux_target_index"] = str(selected["index"])
-        update_writes()
-
-    dropdown = ft.Dropdown(
-        label="Container",
-        value=str(current_index),
-        options=[
-            ft.DropdownOption(
-                key=str(index),
-                text=f"{item.format} · {item.fidelity} · {item.kind}",
-            )
-            for index, item in enumerate(targets)
-        ],
-        on_select=choose,
-    )
-    update_writes()
-    return ft.Column(
-        controls=[
-            ft.Text(
-                Path(st.media_path).name,
-                size=tokens.FONT_LG,
-                weight=ft.FontWeight.BOLD,
-                color=theme.text(page),
+    cards()
+    controls = [
+        section_header(
+            page,
+            "Remux",
+            "No quality loss: the engine copies packets into a new container",
+            action=ft.TextButton(
+                "Change",
+                icon=ft.Icons.SWAP_HORIZ_ROUNDED,
+                on_click=lambda _e: controller.request_media("remux"),
             ),
-            card(
-                page,
-                ft.Column(
-                    controls=[
-                        section(
-                            page,
-                            "Stream copy",
-                            "Every source stream is kept; containers that would drop one are not listed.",
-                        ),
-                        dropdown,
-                        writes,
-                    ],
-                    spacing=tokens.SPACE_SM,
-                ),
+        ),
+        media_ui.media_hero(
+            page, session, height=160, on_preview=lambda _e: controller.open_media_preview()
+        ),
+        target_host,
+        card(
+            page,
+            ft.Column(
+                controls=[
+                    ft.Row(
+                        controls=[
+                            ft.Icon(
+                                ft.Icons.BOLT_ROUNDED,
+                                color=theme.primary(page),
+                                size=tokens.ICON_MD,
+                            ),
+                            ft.Text(
+                                "Remux is the one operation with real progress and cancel in engine 0.9.9.",
+                                size=tokens.FONT_XS,
+                                color=theme.text_dim(page),
+                                expand=True,
+                            ),
+                        ],
+                        spacing=tokens.SPACE_SM,
+                    )
+                ]
             ),
-            ft.FilledButton(
-                "Run remux",
-                icon=ft.Icons.PLAY_ARROW_ROUNDED,
-                height=tokens.CONTROL_LG,
-                on_click=run,
-            ),
-            ft.Text(
-                "Remux is the one operation with real progress and cancellation in engine 0.9.9.",
-                size=tokens.FONT_XS,
-                color=theme.text_dim(page),
-            ),
-            status,
-        ],
-        spacing=tokens.SPACE_SM,
-        scroll=ft.ScrollMode.AUTO,
-        expand=True,
-    )
+        ),
+        primary_button(
+            page,
+            "Remux",
+            icon=ft.Icons.PLAY_ARROW_ROUNDED,
+            on_click=run,
+            expand=True,
+        ),
+        status,
+    ]
+    return screen(page, controls)

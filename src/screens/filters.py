@@ -1,4 +1,4 @@
-"""Filters: validated video and audio chains plus the output codecs."""
+"""Filters: visual controls for every filter the engine implements."""
 
 from __future__ import annotations
 
@@ -6,7 +6,15 @@ from pathlib import Path
 
 import flet as ft
 
-from components.ui import card, empty, field, section
+from components import media as media_ui
+from components.ui import (
+    card,
+    empty,
+    field,
+    primary_button,
+    screen,
+    section_header,
+)
 from core import targets as target_helpers
 from core import theme, tokens
 
@@ -15,194 +23,277 @@ try:
 except Exception:
     rf = None
 
-_VIDEO_PRESETS = (
-    ("none", ""),
-    ("scale 1280x720", "scale=1280:720"),
-    ("scale 1920x1080", "scale=1920:1080"),
-    ("crop 640x480", "crop=640:480"),
-    ("horizontal flip", "hflip"),
-    ("vertical flip", "vflip"),
-    ("rotate 90", "transpose=1"),
-    ("grayscale", "gray"),
-    ("negate", "negate"),
-    ("yuv420p", "format=yuv420p"),
-)
-_AUDIO_PRESETS = (
-    ("none", ""),
-    ("volume -6 dB", "volume=-6dB"),
-    ("volume 0.5", "volume=0.5"),
-    ("resample 48000", "aresample=48000"),
-    ("pass-through", "anull"),
-)
+_ROTATIONS = ("None", "90° right", "180°", "90° left")
+_SCALES = ("Source", "1080p", "720p", "480p", "Custom")
+_CROPS = ("None", "1:1", "16:9", "9:16", "Custom")
+
+
+def _chip(page: ft.Page, label: str, selected: bool, on_click) -> ft.Control:
+    return ft.Container(
+        content=ft.Text(
+            label,
+            size=tokens.FONT_XXS,
+            weight=ft.FontWeight.W_600,
+            color=theme.on_primary(page) if selected else theme.text(page),
+        ),
+        padding=ft.Padding.symmetric(horizontal=10, vertical=7),
+        border_radius=tokens.RADIUS_SM,
+        bgcolor=theme.primary(page) if selected else theme.surface_alt(page),
+        border=ft.Border.all(tokens.HAIRLINE, theme.border(page)),
+        ink=True,
+        on_click=on_click,
+    )
+
+
+def _encoder_names(controller, media_type: str) -> list[str]:
+    try:
+        return [
+            codec.name
+            for codec in controller.engine.codecs()
+            if codec.can_encode and str(codec.media_type).rsplit(".", 1)[-1] == media_type
+        ]
+    except Exception:
+        return []
 
 
 def build_filters(controller) -> ft.Control:
     page = controller.page
     st = controller.state
-    if not st.media_path or st.probe is None:
+    session = st.media
+    if session is None or session.facts is None:
         return empty(
             page,
-            "No media loaded",
-            "Choose a file to build a filter chain.",
+            "Choose media first",
+            "Filters shape the picture and sound. Pick a video, image or audio file.",
             ft.FilledButton(
                 "Choose media",
-                icon=ft.Icons.FOLDER_OPEN,
-                on_click=lambda _e: page.run_task(controller.pick_media, "filters"),
+                icon=ft.Icons.FOLDER_OPEN_ROUNDED,
+                on_click=lambda _e: controller.request_media("filters"),
             ),
+            icon=ft.Icons.TUNE_ROUNDED,
         )
     if rf is None:
-        return empty(
-            page, "Engine unavailable", st.engine_error or "remade_ffmpeg is not installed."
-        )
+        return empty(page, "Engine unavailable", st.engine_error or "remade_ffmpeg is not loaded.")
+    facts = session.facts
     targets = target_helpers.target_list(controller)
-    if not targets:
-        return empty(
-            page,
-            "No filter target",
-            "The engine did not report a writable target for this file.",
-        )
-    default = target_helpers.default_target(controller, targets)
-    default_index = targets.index(default) if default in targets else 0
-    stored = st.draft.get("filter_target_index")
-    try:
-        current_index = int(stored)
-    except TypeError, ValueError:
-        current_index = default_index
-    if not 0 <= current_index < len(targets):
-        current_index = default_index
-    selected = {"index": current_index}
+    video_targets = [item for item in targets if getattr(item, "kind", "") == "video"] or targets
+    default = target_helpers.default_target(controller, video_targets)
+    default_index = video_targets.index(default) if default in video_targets else 0
 
-    def selected_target():
-        return targets[selected["index"]]
-
-    container = ft.Dropdown(
-        label="Target",
-        value=str(current_index),
+    state = {
+        "target": default_index,
+        "rotate": "None",
+        "hflip": False,
+        "vflip": False,
+        "scale": "Source",
+        "crop": "None",
+        "gray": False,
+        "negate": False,
+    }
+    summary = ft.Text("", size=tokens.FONT_XS, color=theme.text_dim(page))
+    target_dd = ft.Dropdown(
+        label="Output format",
+        value=str(default_index),
         options=[
             ft.DropdownOption(
                 key=str(index),
-                text=f"{item.format} · {item.fidelity} · {item.kind}",
+                text=f"{item.format.upper()} · {getattr(item, 'fidelity', '')}",
             )
-            for index, item in enumerate(targets)
+            for index, item in enumerate(video_targets)
         ],
-        on_select=lambda event: (
-            selected.__setitem__("index", int(event.control.value)),
-            st.draft.__setitem__("filter_target_index", event.control.value),
-        ),
+        on_select=lambda event: choose_target(int(event.control.value)),
     )
-    video_preset = ft.Dropdown(
-        label="Video preset",
-        value="none",
-        options=[ft.DropdownOption(key=label, text=label) for label, _ in _VIDEO_PRESETS],
+    rotate_dd = ft.Dropdown(
+        label="Rotate",
+        value="None",
+        options=[ft.DropdownOption(key=value, text=value) for value in _ROTATIONS],
+        on_select=lambda event: choose("rotate", event.control.value),
     )
-    audio_preset = ft.Dropdown(
-        label="Audio preset",
-        value="none",
-        options=[ft.DropdownOption(key=label, text=label) for label, _ in _AUDIO_PRESETS],
+    scale_dd = ft.Dropdown(
+        label="Scale",
+        value="Source",
+        options=[ft.DropdownOption(key=value, text=value) for value in _SCALES],
+        on_select=lambda event: choose("scale", event.control.value),
     )
-    video_custom = field(page, "Additional video filter")
-    audio_custom = field(page, "Additional audio filter")
+    crop_dd = ft.Dropdown(
+        label="Crop",
+        value="None",
+        options=[ft.DropdownOption(key=value, text=value) for value in _CROPS],
+        on_select=lambda event: choose("crop", event.control.value),
+    )
+    custom_scale = field(page, "Custom scale", hint="1280:720 or -1:720")
+    custom_crop = field(page, "Custom crop", hint="640:360:0:0")
+    video_custom = field(page, "Extra video filters", hint="pad=...,format=yuv420p")
+    audio_custom = field(page, "Extra audio filters", hint="volume=-3dB")
+    volume = ft.Slider(
+        min=-30,
+        max=12,
+        divisions=42,
+        value=0,
+        label="{value} dB",
+        active_color=theme.primary(page),
+    )
+    audio_rate = ft.Dropdown(
+        label="Sample rate",
+        value="Keep",
+        options=[
+            ft.DropdownOption(key="Keep", text="Keep source"),
+            ft.DropdownOption(key="44100", text="44.1 kHz"),
+            ft.DropdownOption(key="48000", text="48 kHz"),
+            ft.DropdownOption(key="96000", text="96 kHz"),
+        ],
+    )
+    video_names = ["copy", *_encoder_names(controller, "video")]
+    audio_names = ["copy", *_encoder_names(controller, "audio")]
     video_codec = ft.Dropdown(
         label="Video codec",
-        value="h264",
-        options=[
-            ft.DropdownOption(key=c.name, text=c.name)
-            for c in controller.engine.codecs()
-            if c.can_encode and str(c.media_type) == "video"
-        ],
+        value=video_names[0] if video_names else "copy",
+        options=[ft.DropdownOption(key=name, text=name) for name in video_names],
     )
     audio_codec = ft.Dropdown(
         label="Audio codec",
-        value="aac",
-        options=[
-            ft.DropdownOption(key=c.name, text=c.name)
-            for c in controller.engine.codecs()
-            if c.can_encode and str(c.media_type) == "audio"
-        ],
+        value=audio_names[0] if audio_names else "copy",
+        options=[ft.DropdownOption(key=name, text=name) for name in audio_names],
     )
 
-    target_note = ft.Text("", size=tokens.FONT_XS, color=theme.text_dim(page))
+    def choose(key: str, value) -> None:
+        state[key] = value
+        update_summary()
 
-    def update_target_note() -> None:
-        drops = target_helpers.dropped_stream_types(selected_target())
-        target_note.value = f"Engine drops: {', '.join(drops)}" if drops else ""
-        target_note.color = theme.warn(page) if drops else theme.text_dim(page)
-        try:
-            target_note.update()
-        except Exception:
-            pass
+    def choose_target(index: int) -> None:
+        state["target"] = index
+        update_summary()
 
-    def choose_target(event) -> None:
-        selected["index"] = int(event.control.value)
-        st.draft["filter_target_index"] = event.control.value
-        target = selected_target()
-        for media, dropdown in (("video", video_codec), ("audio", audio_codec)):
-            codec = target_helpers.codec_from_args(target, media)
-            available = {option.key for option in dropdown.options}
-            if codec in available:
-                dropdown.value = codec
-        update_target_note()
-        page.update()
+    def chain() -> tuple[str, str]:
+        video_parts: list[str] = []
+        if state["rotate"] == "90° right":
+            video_parts.append("transpose=1")
+        elif state["rotate"] == "180°":
+            video_parts.extend(["transpose=1", "transpose=1"])
+        elif state["rotate"] == "90° left":
+            video_parts.append("transpose=2")
+        if state["hflip"]:
+            video_parts.append("hflip")
+        if state["vflip"]:
+            video_parts.append("vflip")
+        if state["scale"] == "1080p":
+            video_parts.append("scale=-1:1080")
+        elif state["scale"] == "720p":
+            video_parts.append("scale=-1:720")
+        elif state["scale"] == "480p":
+            video_parts.append("scale=-1:480")
+        elif state["scale"] == "Custom" and custom_scale.value.strip():
+            video_parts.append(f"scale={custom_scale.value.strip()}")
+        if state["crop"] != "None":
+            if state["crop"] == "Custom":
+                crop = custom_crop.value.strip()
+            else:
+                width, height = facts.width, facts.height
+                if not width or not height:
+                    crop = ""
+                elif state["crop"] == "1:1":
+                    side = min(width, height) // 2 * 2
+                    crop = f"{side}:{side}:{(width - side) // 2}:{(height - side) // 2}"
+                elif state["crop"] == "16:9":
+                    crop_w = width if width / height <= 16 / 9 else int(height * 16 / 9) // 2 * 2
+                    crop_h = int(crop_w * 9 / 16) // 2 * 2
+                    crop = f"{crop_w}:{crop_h}:{(width - crop_w) // 2}:{(height - crop_h) // 2}"
+                else:
+                    crop_h = height if height / width <= 16 / 9 else int(width * 16 / 9) // 2 * 2
+                    crop_w = int(crop_h * 9 / 16) // 2 * 2
+                    crop = f"{crop_w}:{crop_h}:{(width - crop_w) // 2}:{(height - crop_h) // 2}"
+            if crop:
+                video_parts.append(f"crop={crop}")
+        if state["gray"]:
+            video_parts.append("gray")
+        if state["negate"]:
+            video_parts.append("negate")
+        if video_custom.value.strip():
+            video_parts.append(video_custom.value.strip())
+        audio_parts: list[str] = []
+        volume_db = float(volume.value or 0)
+        if volume_db:
+            audio_parts.append(f"volume={volume_db}dB")
+        if audio_rate.value and audio_rate.value != "Keep":
+            audio_parts.append(f"aresample={audio_rate.value}")
+        if audio_custom.value.strip():
+            audio_parts.append(audio_custom.value.strip())
+        return ",".join(video_parts), ",".join(audio_parts)
 
-    container.on_select = choose_target
-    update_target_note()
-    status = ft.Text("", size=tokens.FONT_SM, color=theme.text_dim(page))
-    video_map = dict(_VIDEO_PRESETS)
-    audio_map = dict(_AUDIO_PRESETS)
-
-    def run(_e=None) -> None:
-        try:
-            video_chain = ",".join(
-                part
-                for part in (video_map.get(video_preset.value, ""), video_custom.value.strip())
-                if part
-            )
-            audio_chain = ",".join(
-                part
-                for part in (audio_map.get(audio_preset.value, ""), audio_custom.value.strip())
-                if part
-            )
-            controller.engine.filter_validate(video_chain or None, audio_chain or None)
-            details = []
-            video_stream = next(
-                (
-                    stream
-                    for stream in st.streams
-                    if str(getattr(stream, "media_type", "")) == "video"
-                ),
-                None,
-            )
-            if video_chain and video_stream is not None:
-                dims = rf.FilterChain(video_chain).output_dims(
-                    int(getattr(video_stream, "width", 0) or 0),
-                    int(getattr(video_stream, "height", 0) or 0),
-                )
+    def update_summary() -> None:
+        video_chain, audio_chain = chain()
+        details: list[str] = []
+        if video_chain and facts.width and facts.height:
+            try:
+                dims = rf.FilterChain(video_chain).output_dims(facts.width, facts.height)
                 if dims[0] and dims[1]:
                     details.append(f"{dims[0]}x{dims[1]}")
-            if audio_chain:
+            except Exception:
+                pass
+        if audio_chain:
+            try:
                 rate = rf.AudioFilterChain(audio_chain).resample_target()
                 if rate:
                     details.append(f"{rate} Hz")
-            target = selected_target()
-            subtitle_codec = target_helpers.codec_from_args(target, "subtitle")
-            if subtitle_codec in (None, "copy"):
-                subtitle_codec = None
+            except Exception:
+                pass
+        summary.value = "Video: " + (video_chain or "none") + "\nAudio: " + (audio_chain or "none")
+        if details:
+            summary.value += "\nOutput: " + " · ".join(details)
+        try:
+            summary.update()
+        except Exception:
+            pass
+
+    def toggle(key: str) -> None:
+        state[key] = not state[key]
+        rebuild_toggles()
+
+    toggles_host = ft.Row(spacing=tokens.SPACE_XS, wrap=True)
+
+    def rebuild_toggles() -> None:
+        toggles_host.controls = [
+            _chip(page, "Flip H", state["hflip"], lambda _e: toggle("hflip")),
+            _chip(page, "Flip V", state["vflip"], lambda _e: toggle("vflip")),
+            _chip(page, "Grayscale", state["gray"], lambda _e: toggle("gray")),
+            _chip(page, "Negate", state["negate"], lambda _e: toggle("negate")),
+        ]
+        try:
+            toggles_host.update()
+        except Exception:
+            pass
+
+    def run(_event=None) -> None:
+        try:
+            target = video_targets[state["target"]]
+            video_chain, audio_chain = chain()
+            target_video = target_helpers.codec_from_args(target, "video")
+            target_audio = target_helpers.codec_from_args(target, "audio")
+            video_name = (
+                video_codec.value
+                if video_chain and video_codec.value != "copy"
+                else target_video or "h264"
+            )
+            audio_name = (
+                audio_codec.value
+                if audio_chain and audio_codec.value != "copy"
+                else target_audio or "aac"
+            )
             output = controller.output_for(
-                f"{Path(st.media_path).stem}-filtered",
+                f"{Path(session.path).stem}-filtered",
                 target_helpers.target_extension(target),
             )
             spec = rf.TranscodeSpec(
-                [rf.InputSpec(st.media_path)],
+                [rf.InputSpec(session.path)],
                 [
                     rf.OutputSpec(
                         str(output),
                         format=target.format,
-                        subtitle_codec=subtitle_codec,
-                        video_codec=rf.StreamCodec(rf.CodecId(video_codec.value), {})
-                        if video_chain
+                        video_codec=rf.StreamCodec(rf.CodecId(video_name), {})
+                        if facts.has_video
                         else None,
-                        audio_codec=rf.StreamCodec(rf.CodecId(audio_codec.value), {})
-                        if audio_chain
+                        audio_codec=rf.StreamCodec(rf.CodecId(audio_name), {})
+                        if facts.has_audio
                         else None,
                         video_filters=video_chain or None,
                         audio_filters=audio_chain or None,
@@ -211,63 +302,96 @@ def build_filters(controller) -> ft.Control:
                     )
                 ],
             )
-            controller.start_transcode(spec, st.media_path, str(output))
-            suffix = f" · {' · '.join(details)}" if details else ""
-            status.value = f"Queued {output.name}{suffix}"
-            status.color = theme.ok(page)
-            page.update()
+            controller.start_transcode(spec, session.path, str(output), label="Filters")
         except Exception as exc:
-            status.value = str(exc)
-            status.color = theme.warn(page)
-            page.update()
+            controller.show_snack(str(exc))
 
-    return ft.Column(
-        controls=[
-            ft.Text(
-                Path(st.media_path).name,
-                size=tokens.FONT_LG,
-                weight=ft.FontWeight.BOLD,
-                color=theme.text(page),
+    for control in (custom_scale, custom_crop, video_custom, audio_custom):
+        control.on_change = lambda _e: update_summary()
+    volume.on_change = lambda _e: update_summary()
+    audio_rate.on_select = lambda _e: update_summary()
+    rebuild_toggles()
+    update_summary()
+
+    controls = [
+        section_header(
+            page,
+            "Filters",
+            "Only filters implemented by rff-filter are offered",
+            action=ft.TextButton(
+                "Change",
+                icon=ft.Icons.SWAP_HORIZ_ROUNDED,
+                on_click=lambda _e: controller.request_media("filters"),
             ),
-            card(
-                page,
-                ft.Column(
-                    controls=[
-                        section(
-                            page,
-                            "Video chain",
-                            "Only rff-filter's implemented filters are offered.",
-                        ),
-                        container,
-                        target_note,
-                        video_preset,
-                        video_custom,
-                        video_codec,
-                    ],
-                    spacing=tokens.SPACE_SM,
-                ),
+        ),
+        media_ui.media_hero(
+            page, session, height=160, on_preview=lambda _e: controller.open_media_preview()
+        ),
+        card(
+            page,
+            ft.Column(
+                controls=[
+                    ft.Text(
+                        "Picture",
+                        size=tokens.FONT_MD,
+                        weight=ft.FontWeight.W_600,
+                        color=theme.text(page),
+                    ),
+                    ft.ResponsiveRow(
+                        controls=[rotate_dd, scale_dd, crop_dd],
+                        spacing=tokens.SPACE_SM,
+                        run_spacing=tokens.SPACE_SM,
+                    ),
+                    ft.ResponsiveRow(
+                        controls=[custom_scale, custom_crop],
+                        spacing=tokens.SPACE_SM,
+                        run_spacing=tokens.SPACE_SM,
+                    ),
+                    toggles_host,
+                    video_custom,
+                ],
+                spacing=tokens.SPACE_SM,
             ),
-            card(
-                page,
-                ft.Column(
-                    controls=[
-                        section(page, "Audio chain"),
-                        audio_preset,
-                        audio_custom,
-                        audio_codec,
-                    ],
-                    spacing=tokens.SPACE_SM,
-                ),
+        ),
+        card(
+            page,
+            ft.Column(
+                controls=[
+                    ft.Text(
+                        "Sound",
+                        size=tokens.FONT_MD,
+                        weight=ft.FontWeight.W_600,
+                        color=theme.text(page),
+                    ),
+                    ft.Text("Volume", size=tokens.FONT_XS, color=theme.text_dim(page)),
+                    volume,
+                    audio_rate,
+                    audio_custom,
+                ],
+                spacing=tokens.SPACE_SM,
             ),
-            ft.FilledButton(
-                "Run filters",
-                icon=ft.Icons.TUNE_ROUNDED,
-                height=tokens.CONTROL_LG,
-                on_click=run,
+        ),
+        card(
+            page,
+            ft.Column(
+                controls=[
+                    target_dd,
+                    ft.ResponsiveRow(
+                        controls=[video_codec, audio_codec],
+                        spacing=tokens.SPACE_SM,
+                        run_spacing=tokens.SPACE_SM,
+                    ),
+                    summary,
+                ],
+                spacing=tokens.SPACE_SM,
             ),
-            status,
-        ],
-        spacing=tokens.SPACE_SM,
-        scroll=ft.ScrollMode.AUTO,
-        expand=True,
-    )
+        ),
+        primary_button(
+            page,
+            "Apply filters",
+            icon=ft.Icons.TUNE_ROUNDED,
+            on_click=run,
+            expand=True,
+        ),
+    ]
+    return screen(page, controls)

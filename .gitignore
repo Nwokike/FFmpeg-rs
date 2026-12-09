@@ -12,3 +12,5 @@ native/target/
 *.jks
 .idea/
 .DS_Store
+
+.zcode/

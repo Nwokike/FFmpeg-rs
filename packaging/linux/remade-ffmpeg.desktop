@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Remade FFmpeg
+GenericName=On-device media studio
+Comment=Convert, compress, trim, filter, extract and remux media on this device
+Exec=remade-ffmpeg
+Icon=remade-ffmpeg
+Terminal=false
+Categories=AudioVideo;Video;Audio;Utility;
+Keywords=media;video;audio;transcode;convert;compress;trim;ffmpeg;remade;
+StartupNotify=true
+StartupWMClass=remade-ffmpeg

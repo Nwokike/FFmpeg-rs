@@ -282,7 +282,7 @@ def _sections(controller) -> list[tuple[str, str, list[tuple[str, ft.Control]]]]
                         ft.Icons.NOTIFICATIONS_ACTIVE_ROUNDED,
                         "Minimize without losing the job",
                         "A foreground service and wakelock keep the running job alive. "
-                        "The ongoing notification shows status and calls you back to Queue.",
+                        "The ongoing notification shows status and calls you back to Jobs.",
                     ),
                 ),
                 (
@@ -356,9 +356,10 @@ def _sections(controller) -> list[tuple[str, str, list[tuple[str, ft.Control]]]]
                         page,
                         ft.Icons.BLOCK_ROUNDED,
                         "Not in remade-ffmpeg 0.9.9",
-                        "No concat/join, multi-output, target-size two-pass compression, "
-                        "loudness/EQ, camera or microphone capture, live recording, image "
-                        "sequence extraction or subtitle burn-in.",
+                        "No concat/join, multi-output, two-pass target-size compression, "
+                        "loudness/EQ, live recording, image-sequence extraction or subtitle "
+                        "burn-in. Camera and microphone capture is Flet input acquisition, "
+                        "not an engine feature; Compress is single-pass.",
                     ),
                 ),
                 (

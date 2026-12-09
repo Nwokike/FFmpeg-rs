@@ -1,4 +1,10 @@
-"""Application controller: owns state, services, jobs and navigation."""
+"""Application controller: owns state, services, jobs and navigation.
+
+The controller performs work and mutates state. It never builds the page tree;
+``AppShell`` owns the stable shell and asks the active screen builder for the
+content host. That separation is what keeps ads, players and scroll position
+alive while jobs report progress.
+"""
 
 from __future__ import annotations
 
@@ -12,7 +18,7 @@ from pathlib import Path
 
 import flet as ft
 
-from app_shell import build_shell
+from app_shell import AppShell
 from core import theme
 from core.constants import (
     APP_BUILD_NUMBER,
@@ -21,8 +27,9 @@ from core.constants import (
     BUNDLE_ID,
     GITHUB_ISSUES,
 )
+from core.media import MediaSession, build_facts
 from core.state import AppState, ConsoleCell, JobRecord
-from core.storage_paths import cache_dir, temp_dir, unique_output
+from core.storage_paths import cache_dir, output_path, temp_dir, unique_output
 from services import console_store, history_store, settings_store
 from services.ad_service import AdService
 from services.command_parser import CommandPlan, parse_command
@@ -30,10 +37,23 @@ from services.engine_service import EngineService
 from services.job_queue import CancelToken, JobQueue
 from services.media_io import MAX_SAF_BYTES, MediaIOService
 from services.notification_service import JobNotificationService
+from services.preview_service import PreviewService
 from services.update_service import check_for_update
 
 logger = logging.getLogger("Controller")
 _UPDATE_CHECK_INTERVAL = 6 * 60 * 60
+
+_TOOL_ACCEPTS: dict[str, tuple[str, ...]] = {
+    "inspector": ("video", "audio", "image"),
+    "convert": ("video", "audio", "image"),
+    "remux": ("video", "audio", "image"),
+    "compress": ("video",),
+    "trim": ("video", "audio"),
+    "filters": ("video", "audio"),
+    "extract": ("video", "audio"),
+    "watermark": ("video", "image"),
+    "targets": ("video", "audio", "image"),
+}
 
 
 class AppController:
@@ -41,33 +61,24 @@ class AppController:
         self.page = page
         self.state = AppState()
         self.engine = EngineService()
-        try:
-            media_extensions = self.engine.readable_extensions()
-        except Exception:
-            media_extensions = None
-        self.media = MediaIOService(page, media_extensions)
+
+        self.preview = PreviewService(self.engine)
         self.ads = AdService(page)
         self.jobs = JobQueue(self._run_job, self._jobs_changed)
+        self.shell: AppShell | None = None
+
         self._last_progress_render = 0.0
         self._notified_finished: set[str] = set()
         self._saved_finished: set[str] = set()
         self._active_ids: set[str] = set()
+        self._finished_count = 0
         self._console_plans: dict[str, CommandPlan] = {}
+        self._console_editing_id: str | None = None
+        self._media_request = 0
         self._wakelock_on = False
         self._ads_started = False
-        self.wakelock = ft.Wakelock()
-        if self.wakelock not in page.services:
-            page.services.append(self.wakelock)
-        self.url_launcher = ft.UrlLauncher()
-        if self.url_launcher not in page.services:
-            page.services.append(self.url_launcher)
-        self.clipboard = ft.Clipboard()
-        if self.clipboard not in page.services:
-            page.services.append(self.clipboard)
-        self.notify = JobNotificationService(
-            page, cancel_active=self._cancel_running, open_queue=self._open_queue
-        )
-        self.notify.mount()
+        self._history_loaded = False
+        self._announced: set[str] = set()
 
         saved = settings_store.load()
         self.state.theme_mode = saved.get("theme_mode", "system")
@@ -84,6 +95,8 @@ class AppController:
         self._recover_interrupted()
         self._notified_finished = {job.id for job in self.state.jobs}
         self._saved_finished = {job.id for job in self.state.jobs if job.finished}
+        self._announced = {job.id for job in self.state.jobs if job.finished}
+        self._finished_count = len(self._saved_finished)
         self.state.console_history = console_store.load()
         self.state.console_cells = [
             ConsoleCell(id=uuid.uuid4().hex, source=source) for source in self.state.console_history
@@ -98,14 +111,83 @@ class AppController:
         self.state.codec_count = info.codecs
         self.state.format_count = info.formats
 
+        self.shell = AppShell(self)
+        self.shell.mount()
+
+        # Flet services are constructed only after the first page update. On
+        # Flet 1.1.4 web, services registered before the first frame prevent
+        # the Flutter client from painting at all; desktop/Android take the
+        # same order harmlessly.
+        web = bool(getattr(page, "web", False))
+        try:
+            readable = self.engine.readable_extensions()
+        except Exception:
+            readable = None
+        if web:
+            from services.web_fallback import (
+                NoopClipboard,
+                NoopHaptics,
+                NoopMediaIO,
+                NoopNotifications,
+                NoopUrlLauncher,
+                NoopWakelock,
+            )
+
+            self.media = NoopMediaIO(page, readable)
+            self.wakelock = NoopWakelock()
+            self.url_launcher = NoopUrlLauncher()
+            self.clipboard = NoopClipboard()
+            self.haptics = NoopHaptics()
+            self.notify = NoopNotifications()
+        else:
+            self.media = MediaIOService(page, readable)
+            self.wakelock = ft.Wakelock()
+            self.url_launcher = ft.UrlLauncher()
+            self.clipboard = ft.Clipboard()
+            mobile = page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.ANDROID_TV)
+            if mobile:
+                self.haptics = ft.HapticFeedback()
+            else:
+                from services.web_fallback import NoopHaptics
+
+                self.haptics = NoopHaptics()
+            self.notify = JobNotificationService(
+                page, cancel_active=self._cancel_running, open_queue=self.open_jobs
+            )
+            self.notify.mount()
+
         try:
             self.jobs.start()
         except RuntimeError:
             page.run_task(self._start_jobs)
-        if self.state.onboarding_done:
+        if self.state.onboarding_done and not web:
             page.run_task(self._prepare_ads)
             page.run_task(self.notify.request_permission)
-        page.run_task(self._startup_update_check)
+        if not web:
+            page.run_task(self._startup_update_check)
+
+    # ── lifecycle / init ───────────────────────────────────────────────────
+    async def _start_jobs(self) -> None:
+        self.jobs.start()
+
+    async def _startup_update_check(self) -> None:
+        last = settings_store.load().get("update_checked_at")
+        try:
+            if last is not None and time.time() - float(last) < _UPDATE_CHECK_INTERVAL:
+                return
+        except TypeError, ValueError:
+            pass
+        await self._check_updates(silent=True)
+
+    async def _prepare_ads(self) -> None:
+        if self._ads_started:
+            return
+        self._ads_started = True
+        await self.ads.gather_consent()
+        await self.ads.preload_interstitial()
+        self.state.ads_ready = bool(self.ads.can_request)
+        if self.shell is not None:
+            self.shell.refresh_banner()
 
     def _recover_interrupted(self) -> None:
         active = history_store.load_active()
@@ -121,69 +203,6 @@ class AppController:
             )
         history_store.save(self.state.jobs)
         history_store.clear_active()
-
-    async def _start_jobs(self) -> None:
-        self.jobs.start()
-
-    async def _startup_update_check(self) -> None:
-        last = settings_store.load().get("update_checked_at")
-        try:
-            if last is not None and time.time() - float(last) < _UPDATE_CHECK_INTERVAL:
-                return
-        except TypeError, ValueError:
-            pass
-        await self._check_updates(silent=True)
-
-    async def _check_updates(self, silent: bool) -> None:
-        try:
-            data = await check_for_update()
-        except Exception as exc:
-            logger.debug("update check failed: %s", exc)
-            if not silent:
-                self.show_snack(f"Update check failed: {exc}")
-            return
-        settings_store.set_value("update_checked_at", time.time())
-        self.state.update_available = bool(data)
-        self.state.update_data = data
-        if data and self.page.controls:
-            self.render()
-        if not silent:
-            from components.update_dialog import show_update_dialog
-
-            show_update_dialog(self, data)
-
-    async def check_updates_now(self) -> None:
-        self.show_snack("Checking for updates…")
-        await self._check_updates(silent=False)
-
-    def open_update_dialog(self) -> None:
-        from components.update_dialog import show_update_dialog
-
-        show_update_dialog(self, self.state.update_data if self.state.update_available else None)
-
-    async def _prepare_ads(self) -> None:
-        if self._ads_started:
-            return
-        self._ads_started = True
-        await self.ads.gather_consent()
-        await self.ads.preload()
-        if self.page.controls:
-            self.render()
-
-    def _cancel_running(self) -> None:
-        for job in self.state.jobs:
-            if job.running and job.cancellable:
-                self.jobs.cancel(job.id)
-                break
-
-    def _open_queue(self) -> None:
-        self.select_tab(2)
-
-    async def launch_url(self, url: str) -> None:
-        try:
-            await self.url_launcher.launch_url(url)
-        except Exception:
-            self.show_snack(f"Could not open {url}")
 
     async def _set_wakelock(self, on: bool) -> None:
         if on == self._wakelock_on:
@@ -208,40 +227,73 @@ class AppController:
             await self._set_wakelock(False)
 
     # ── rendering ─────────────────────────────────────────────────────────
-    def render(self) -> None:
-        self.page.bgcolor = theme.bg(self.page)
-        self.page.controls.clear()
-        self.page.add(build_shell(self))
-        self.page.update()
+    def render(self, *, light: bool = False) -> None:
+        if self.shell is None:
+            return
+        self.shell.refresh(content=not light, chrome=True)
 
-    def show_snack(self, message: str) -> None:
+    def clear_notice(self) -> None:
+        self.state.message = ""
+        self.state.error = ""
+        self.render(light=True)
+
+    def show_snack(
+        self,
+        message: str,
+        *,
+        action_label: str | None = None,
+        on_action=None,
+    ) -> None:
         if not message:
             return
         snack = ft.SnackBar(
             content=ft.Text(message, color=theme.text(self.page), size=12),
-            bgcolor=theme.surface_alt(self.page),
+            bgcolor=theme.surface_raised(self.page),
             behavior=ft.SnackBarBehavior.FLOATING,
             show_close_icon=True,
-            duration=3000,
-            open=True,
+            duration=4200,
+            action=ft.SnackBarAction(
+                label=action_label,
+                text_color=theme.primary(self.page),
+                on_click=on_action,
+            )
+            if action_label
+            else None,
         )
-        self.page.overlay.append(snack)
-        self.page.update()
+        try:
+            self.page.show_dialog(snack)
+        except Exception:
+            self.page.overlay.append(snack)
+            self.page.update()
 
-    # ── navigation / theme ────────────────────────────────────────────────
+    # ── navigation ────────────────────────────────────────────────────────
     def navigate(self, view: str) -> None:
+        if view in ("home", "history", "settings"):
+            self.state.active_tab = ("home", "history", "settings").index(view)
         self.state.active_view = view
+        self.state.error = ""
         self.render()
 
     def select_tab(self, index: int) -> None:
+        index = max(0, min(2, int(index)))
         self.state.active_tab = index
-        self.state.active_view = ("home", "console", "queue", "settings")[index]
+        self.state.active_view = ("home", "history", "settings")[index]
+        self.state.error = ""
         self.render()
 
     def back(self) -> None:
-        self.state.active_view = "home"
-        self.state.active_tab = 0
+        if self.state.active_view not in ("home", "history", "settings"):
+            self.state.active_view = ("home", "history", "settings")[self.state.active_tab]
+        elif self.state.active_tab != 0:
+            self.state.active_tab = 0
+            self.state.active_view = "home"
+        else:
+            return
+        self.state.error = ""
         self.render()
+
+    def handle_system_back(self) -> None:
+        self.back()
 
     def cycle_theme(self) -> None:
         order = ("system", "light", "dark")
@@ -257,14 +309,16 @@ class AppController:
             "light": ft.ThemeMode.LIGHT,
             "dark": ft.ThemeMode.DARK,
         }[mode]
-        self.render()
+        if self.shell is not None:
+            self.shell.rebuild()
 
     def complete_onboarding(self) -> None:
         self.state.onboarding_done = True
         self._save_settings()
         self.page.run_task(self._prepare_ads)
         self.page.run_task(self.notify.request_permission)
-        self.render()
+        if self.shell is not None:
+            self.shell.rebuild()
 
     def _save_settings(self) -> None:
         settings_store.save(
@@ -274,46 +328,222 @@ class AppController:
             }
         )
 
-    # ── media ─────────────────────────────────────────────────────────────
-    async def pick_media(self, then: str | None = None) -> None:
-        path = await self.media.pick_file()
-        if not path:
-            return
-        self.state.media_path = path
-        self.state.message = "Probing…"
-        self.state.error = ""
-        self.render()
-        await self.load_probe()
-        if then:
-            self.state.active_view = then
-        self.render()
+    # ── overlays ──────────────────────────────────────────────────────────
+    def open_menu(self) -> None:
+        page = self.page
 
-    async def load_probe(self) -> None:
-        if not self.state.media_path:
+        def go(view: str):
+            return lambda _e: (page.pop_dialog(), self.navigate(view))
+
+        def check_updates(_e=None):
+            page.pop_dialog()
+            page.run_task(self.check_updates_now)
+
+        self.page.show_dialog(
+            ft.AlertDialog(
+                title=ft.Text("Studio menu", size=18, weight=ft.FontWeight.W_700),
+                content=ft.Column(
+                    controls=[
+                        ft.ListTile(
+                            leading=ft.Icon(ft.Icons.TUNE_ROUNDED),
+                            title=ft.Text("Advanced"),
+                            subtitle=ft.Text("Console, catalog, targets, self-test"),
+                            on_click=go("advanced"),
+                        ),
+                        ft.ListTile(
+                            leading=ft.Icon(ft.Icons.SYSTEM_UPDATE_ROUNDED),
+                            title=ft.Text("Check for updates"),
+                            on_click=check_updates,
+                        ),
+                        ft.ListTile(
+                            leading=ft.Icon(ft.Icons.HELP_OUTLINE_ROUNDED),
+                            title=ft.Text("Help & shortcuts"),
+                            on_click=lambda _e: (page.pop_dialog(), self.open_help()),
+                        ),
+                        ft.ListTile(
+                            leading=ft.Icon(ft.Icons.BUG_REPORT_OUTLINED),
+                            title=ft.Text("Report a problem"),
+                            on_click=lambda _e: (
+                                page.pop_dialog(),
+                                page.run_task(self.report_problem),
+                            ),
+                        ),
+                    ],
+                    spacing=0,
+                    tight=True,
+                ),
+                actions=[ft.TextButton("Close", on_click=lambda _e: page.pop_dialog())],
+            )
+        )
+
+    def open_media_preview(self) -> None:
+        from components.media_preview import show_preview
+
+        show_preview(self)
+
+    def open_jobs(self) -> None:
+        from components.job_sheet import show_jobs
+
+        show_jobs(self)
+
+    def open_result(self, job: JobRecord) -> None:
+        from components.result_sheet import show_result
+
+        show_result(self, job)
+
+    def open_help(self) -> None:
+        from screens.help import show_help
+
+        show_help(self)
+
+    def open_update_dialog(self) -> None:
+        from components.update_dialog import show_update_dialog
+
+        show_update_dialog(
+            self,
+            self.state.update_data if self.state.update_available else None,
+        )
+
+    async def launch_url(self, url: str) -> None:
+        try:
+            await self.url_launcher.launch_url(url)
+        except Exception:
+            self.show_snack(f"Could not open {url}")
+
+    async def copy_text(self, text: str) -> None:
+        if not text.strip():
+            self.show_snack("Nothing to copy")
             return
         try:
-            info, metadata, chapters = await self.engine.async_probe(self.state.media_path)
+            await self.clipboard.set(text)
+        except Exception:
+            self.show_snack("Could not copy to the clipboard")
+            return
+        self.show_snack("Copied")
+
+    async def open_notification_settings(self) -> None:
+        await self.notify.ensure_enabled()
+
+    async def show_privacy_options(self) -> None:
+        result = await self.ads.show_privacy_options()
+        message = {
+            "form_shown": "Privacy options updated",
+            "not_required": "No privacy form is required in this region",
+            "no_manager": "Ad consent is not available on this platform",
+        }.get(result, "Could not open privacy options")
+        self.show_snack(message)
+        if self.shell is not None:
+            self.shell.refresh_banner()
+
+    # ── media intake ──────────────────────────────────────────────────────
+    async def pick_media(self, then: str | None = None) -> None:
+        from components.source_sheet import show_source_sheet
+
+        show_source_sheet(self, then or "inspector")
+
+    def request_media(self, purpose: str = "inspector") -> None:
+        self.page.run_task(self.pick_media, purpose)
+
+    async def adopt_media(
+        self,
+        path: str,
+        source: str = "file",
+        then: str | None = None,
+    ) -> None:
+        self._media_request += 1
+        request_id = self._media_request
+        start_view = self.state.active_view
+        self.state.loading_media = True
+        self.state.message = "Reading media…"
+        self.state.error = ""
+        self.render()
+        try:
+            info, metadata, chapters = await self.engine.async_probe(path)
+            streams, targets = await asyncio.gather(
+                self.engine.async_streams(path),
+                self.engine.async_targets(path),
+            )
+            if request_id != self._media_request:
+                return
+            try:
+                format_info = self.engine.format(info.format_name)
+            except Exception:
+                format_info = None
+            facts = build_facts(
+                path,
+                info,
+                streams,
+                size=Path(path).stat().st_size if Path(path).is_file() else None,
+                format_info=format_info,
+            )
+            session = MediaSession(
+                path=path,
+                source=source,
+                probe=info,
+                streams=streams,
+                metadata=metadata,
+                chapters=chapters,
+                targets=targets,
+                facts=facts,
+            )
+            if request_id != self._media_request:
+                return
+            self.state.media = session
+            # Legacy mirrors for screens still reading the old fields.
+            self.state.media_path = path
             self.state.probe = info
+            self.state.streams = streams
             self.state.stream_metadata = metadata
             self.state.chapters = chapters
-            try:
-                self.state.streams = await self.engine.async_streams(self.state.media_path)
-            except Exception:
-                self.state.streams = []
-            self.state.targets = await self.engine.async_targets(self.state.media_path)
+            self.state.targets = targets
+            self.state.loading_media = False
             self.state.message = ""
+            if then and not self._tool_accepts(then, facts.kind):
+                self.state.error = (
+                    f"{facts.kind.title()} files are not supported by this tool. "
+                    "Choose another tool from Home."
+                )
+                then = "inspector"
+            if request_id != self._media_request:
+                return
+            if self.state.active_view == start_view:
+                self.state.active_view = then or "inspector"
+            self.render()
+            # Posters are a one-frame engine transcode and can take a moment on
+            # a long video; show the screen first, then fill the poster in.
+            await self.preview.prepare(session)
+            if request_id != self._media_request:
+                return
+            # The poster is part of the first impression on every tool screen.
+            self.render()
         except Exception as exc:
-            self.state.error = str(exc)
-            self.state.probe = None
-            self.state.targets = None
+            if request_id != self._media_request:
+                return
+            self.state.loading_media = False
             self.state.message = ""
-            logger.exception("probe failed")
+            self.state.error = f"Could not read this file: {exc}"
+            logger.exception("media probe failed: %s", path)
+            self.render()
 
     def set_media(self, path: str) -> None:
-        self.state.media_path = path
-        self.state.active_view = "inspector"
-        self.page.run_task(self.load_probe)
-        self.render()
+        """Compatibility entry used by capture flows."""
+        self.page.run_task(self.adopt_media, path, "capture", "inspector")
+
+    async def load_probe(self) -> None:
+        if self.state.media is not None:
+            await self.adopt_media(
+                self.state.media.path,
+                self.state.media.source,
+                self.state.active_view,
+            )
+
+    @staticmethod
+    def _tool_accepts(purpose: str, kind: str) -> bool:
+        accepted = _TOOL_ACCEPTS.get(purpose)
+        return accepted is None or kind in accepted
+
+    def output_for(self, stem: str, suffix: str) -> Path:
+        return unique_output(stem, suffix)
 
     # ── jobs ──────────────────────────────────────────────────────────────
     def _jobs_changed(self) -> None:
@@ -322,6 +552,7 @@ class AppController:
         if active_ids != self._active_ids:
             history_store.save_active(active)
             self._active_ids = active_ids
+
         running = [job for job in self.state.jobs if job.running]
         if running:
             if not self._wakelock_on:
@@ -334,20 +565,45 @@ class AppController:
                 if job.finished and job.id not in self._notified_finished:
                     self._notified_finished.add(job.id)
                     self.page.run_task(self.notify.finished, job)
+
         finished = {job.id for job in self.state.jobs if job.finished}
         if finished != self._saved_finished:
             history_store.save(self.state.jobs)
             self._saved_finished = finished
-        if not self.page.controls:
+
+        newest = next(
+            (job for job in self.state.jobs if job.finished and job.id not in self._announced),
+            None,
+        )
+        if newest is not None:
+            self._announced.add(newest.id)
+            self.state.last_completed_id = newest.id
+            if newest.status == "completed":
+                self.show_snack(
+                    f"{newest.title} finished · {Path(newest.output_path).name}",
+                    action_label="View",
+                    on_action=lambda _e, job=newest: self.open_result(job),
+                )
+            else:
+                self.show_snack(f"{newest.title} failed: {newest.error or 'unknown error'}")
+
+        if self.shell is None or not self.page.controls:
             return
         if self.state.console_editing and self.state.active_view == "console":
             return
+        changed_count = len(finished)
+        if changed_count != self._finished_count:
+            self._finished_count = changed_count
+            if self.state.active_view in ("home", "history", "console"):
+                self.render()
+            else:
+                self.render(light=True)
+            return
         now = time.monotonic()
-        running = any(job.running for job in self.state.jobs)
-        if running and now - self._last_progress_render < 0.25:
+        if now - self._last_progress_render < 0.25:
             return
         self._last_progress_render = now
-        self.render()
+        self.render(light=True)
 
     def _run_job(self, job: JobRecord, token: CancelToken, progress) -> dict:
         if job.op == "remux":
@@ -364,17 +620,24 @@ class AppController:
         return {"warnings": list(report.warnings)}
 
     async def _enqueue_after_ad(self, job: JobRecord) -> None:
-        await self.ads.show_interstitial()
+        try:
+            await self.ads.show_interstitial()
+        except Exception:
+            logger.debug("pre-job interstitial failed", exc_info=True)
         await self.jobs.enqueue(job)
 
     def _enqueue(self, job: JobRecord, *, navigate: bool = True) -> JobRecord:
+        try:
+            job.input_size = Path(job.input_path).stat().st_size
+        except OSError:
+            pass
         self.state.jobs.insert(0, job)
         active = [item for item in self.state.jobs if not item.finished]
         self._active_ids = {item.id for item in active}
         history_store.save_active(active)
         if navigate:
-            self.state.active_view = "queue"
-            self.state.active_tab = 2
+            self.state.active_view = "history"
+            self.state.active_tab = 1
         self.render()
         self.page.run_task(self._enqueue_after_ad, job)
         return job
@@ -388,15 +651,19 @@ class AppController:
             input_path=input_path,
             output_path=output_path,
             params={"format": format_name, "overwrite": True},
+            label="Remux",
         )
 
-    def _make_transcode_job(self, spec, input_path: str, output_path: str) -> JobRecord:
+    def _make_transcode_job(
+        self, spec, input_path: str, output_path: str, label: str = "Convert"
+    ) -> JobRecord:
         return JobRecord(
             id=uuid.uuid4().hex,
             op="transcode",
             input_path=input_path,
             output_path=output_path,
             params={"spec": spec},
+            label=label,
         )
 
     def start_remux(
@@ -404,16 +671,80 @@ class AppController:
     ) -> JobRecord:
         return self._enqueue(self._make_remux_job(input_path, output_path, format_name))
 
-    def start_transcode(self, spec, input_path: str, output_path: str) -> JobRecord:
-        return self._enqueue(self._make_transcode_job(spec, input_path, output_path))
+    def start_transcode(
+        self, spec, input_path: str, output_path: str, label: str = "Convert"
+    ) -> JobRecord:
+        return self._enqueue(self._make_transcode_job(spec, input_path, output_path, label))
 
+    def cancel_job(self, job_id: str) -> None:
+        if not self.jobs.cancel(job_id):
+            self.show_snack("This job cannot be cancelled by engine 0.9.9")
+        self.render(light=True)
+
+    def _cancel_running(self) -> bool:
+        """Cancel the active job when the engine supports it.
+
+        Returns False when a running transcode cannot be cancelled; callers
+        must not exit the process behind an uncancellable job.
+        """
+        for job in self.state.jobs:
+            if job.running:
+                if job.cancellable:
+                    self.jobs.cancel(job.id)
+                    return True
+                return False
+        return True
+
+    async def save_job(self, job: JobRecord) -> None:
+        if job.status != "completed":
+            return
+        path = Path(job.output_path)
+        is_mobile = bool(getattr(self.page.platform, "is_mobile", lambda: False)())
+        if is_mobile and path.is_file() and path.stat().st_size > MAX_SAF_BYTES:
+            await self.media.share_file(job.output_path, title="Save output")
+            self.show_snack("Large file opened in the share sheet — choose Save to Files")
+            return
+        saved = await self.media.save_file(job.output_path)
+        if saved:
+            self.show_snack(f"Saved to {saved}")
+
+    async def share_job(self, job: JobRecord) -> None:
+        if job.status == "completed":
+            await self.media.share_file(job.output_path)
+
+    async def open_job_file(self, job: JobRecord) -> None:
+        if job.status == "completed":
+            await self.media.open_file(job.output_path)
+
+    def retry_job(self, job: JobRecord) -> None:
+        if job.op == "remux":
+            stem = Path(job.output_path).stem
+            suffix = Path(job.output_path).suffix.lstrip(".") or "mkv"
+            output = str(self.output_for(f"{stem}-retry", suffix))
+            new_job = self._make_remux_job(job.input_path, output, job.params.get("format"))
+            self._enqueue(new_job)
+            return
+        self.show_snack("Re-run this from the tool that created it")
+
+    def delete_job(self, job_id: str) -> None:
+        self.state.jobs = [job for job in self.state.jobs if job.id != job_id]
+        self._announced.discard(job_id)
+        self._finished_count = sum(1 for job in self.state.jobs if job.finished)
+        history_store.save(self.state.jobs)
+        self.render()
+
+    def clear_finished(self) -> None:
+        self.state.jobs = [job for job in self.state.jobs if not job.finished]
+        history_store.save(self.state.jobs)
+        self._saved_finished = set()
+        self._finished_count = 0
+        self.render()
+
+    # ── console (unchanged surface) ───────────────────────────────────────
     def get_console_cell(self, cell_id: str | None) -> ConsoleCell | None:
         if cell_id is None:
             return None
-        return next(
-            (cell for cell in self.state.console_cells if cell.id == cell_id),
-            None,
-        )
+        return next((cell for cell in self.state.console_cells if cell.id == cell_id), None)
 
     def active_console_cell(self) -> ConsoleCell | None:
         cell = self.get_console_cell(self.state.console_active_id)
@@ -434,6 +765,9 @@ class AppController:
             return
         self.state.console_cells.remove(cell)
         self._console_plans.pop(cell_id, None)
+        if self._console_editing_id == cell_id:
+            self._console_editing_id = None
+            self.state.console_editing = False
         if not self.state.console_cells:
             self.state.console_cells.append(ConsoleCell(id=uuid.uuid4().hex))
         if self.state.console_active_id == cell_id:
@@ -449,17 +783,22 @@ class AppController:
         self.state.console_active_id = cell_id
 
     def set_console_editing(self, cell_id: str | None, editing: bool) -> None:
-        if cell_id is not None:
-            self.state.console_active_id = cell_id
-        self.state.console_editing = editing
-        if not editing:
-            self._save_console_sources()
-            self.page.run_task(self._refresh_console_soon)
+        """Track focus without rebuilding the console while the user types.
 
-    async def _refresh_console_soon(self) -> None:
-        await asyncio.sleep(0.15)
-        if not self.state.console_editing and self.state.active_view == "console":
-            self.render()
+        A blur from a cell that is no longer the active editor (the user
+        clicked another cell) must not clear the new editor's state.
+        """
+        if editing:
+            if cell_id is not None:
+                self.state.console_active_id = cell_id
+                self._console_editing_id = cell_id
+            self.state.console_editing = True
+            return
+        if cell_id is not None and self._console_editing_id not in (None, cell_id):
+            return
+        self._console_editing_id = None
+        self.state.console_editing = False
+        self._save_console_sources()
 
     def _save_console_sources(self) -> None:
         sources = [cell.source for cell in self.state.console_cells if cell.source.strip()]
@@ -551,26 +890,48 @@ class AppController:
         self.state.console_cells = [ConsoleCell(id=uuid.uuid4().hex)]
         self.state.console_active_id = self.state.console_cells[0].id
         self._console_plans.clear()
+        self._console_editing_id = None
+        self.state.console_editing = False
         self.render()
 
-    async def copy_text(self, text: str) -> None:
-        if not text.strip():
-            self.show_snack("Nothing to copy")
+    def start_plan(self, plan: CommandPlan, cell: ConsoleCell | None = None) -> None:
+        self.state.console_editing = False
+        self._console_editing_id = None
+        if plan.remux:
+            job = self._make_remux_job(plan.inputs[0], plan.output, plan.format_name)
+        else:
+            try:
+                spec = plan.to_spec()
+            except Exception as exc:
+                self.show_snack(str(exc))
+                return
+            job = self._make_transcode_job(spec, plan.inputs[0], plan.output, label="Console")
+        if cell is not None:
+            cell.job_id = job.id
+            cell.plan_summary = ""
+            cell.error = ""
+            cell.output.clear()
+            cell.output_cleared = False
+            self._console_plans.pop(cell.id, None)
+        self.state.pending_plan = None
+        self._enqueue(job, navigate=False)
+
+    # ── storage / diagnostics ─────────────────────────────────────────────
+    def clear_cache(self) -> None:
+        if any(not job.finished for job in self.state.jobs):
+            self.show_snack("Wait for active jobs before clearing the cache")
             return
-        try:
-            await self.clipboard.set(text)
-        except Exception:
-            self.show_snack("Could not copy to the clipboard")
-            return
-        self.show_snack("Copied")
-
-    async def open_notification_settings(self) -> None:
-        await self.notify.ensure_enabled()
-
-    def open_help(self) -> None:
-        from screens.help import show_help
-
-        show_help(self)
+        for name in ("picked", "captures", "posters"):
+            shutil.rmtree(cache_dir() / name, ignore_errors=True)
+        for child in temp_dir().iterdir():
+            if child.is_dir():
+                shutil.rmtree(child, ignore_errors=True)
+            else:
+                try:
+                    child.unlink()
+                except OSError:
+                    pass
+        self.show_snack("Cached previews, captures and temporary files cleared")
 
     def diagnostics_text(self) -> str:
         lines = [
@@ -580,6 +941,11 @@ class AppController:
             f"Python: {platform.python_version()} ({platform.machine()})",
             f"Platform: {platform.system()} {platform.release()}",
             f"Codecs: {self.state.codec_count} · containers: {self.state.format_count}",
+            f"Engine error: {self.state.engine_error or 'none'}",
+            f"Ads: {', '.join(f'{k}: {v}' for k, v in self.ads.diagnostics())}",
+            "Paths:",
+            f"  data: {output_path('').parent}",
+            f"  cache: {cache_dir()}",
         ]
         problems = [job for job in self.state.jobs if job.error or job.warnings][:5]
         if problems:
@@ -593,16 +959,20 @@ class AppController:
         await self.copy_text(self.diagnostics_text())
         await self.launch_url(GITHUB_ISSUES)
 
+    # ── keyboard ──────────────────────────────────────────────────────────
     def handle_keyboard_event(self, event: ft.KeyboardEvent) -> None:
         from core.shortcuts import Binding
 
         if Binding("F1").matches(event):
             self.open_help()
             return
-        for index in range(4):
+        for index in range(3):
             if Binding(str(index + 1), ctrl=True).matches(event):
                 self.select_tab(index)
                 return
+        if Binding("4", ctrl=True).matches(event):
+            self.navigate("console")
+            return
         if self.state.active_view != "console":
             return
         cell = self.active_console_cell()
@@ -618,70 +988,28 @@ class AppController:
         elif Binding("l", ctrl=True).matches(event) and cell is not None:
             self.clear_console_output(cell.id)
 
-    def start_plan(self, plan: CommandPlan, cell: ConsoleCell | None = None) -> None:
-        self.state.console_editing = False
-        if plan.remux:
-            job = self._make_remux_job(plan.inputs[0], plan.output, plan.format_name)
-        else:
-            try:
-                spec = plan.to_spec()
-            except Exception as exc:
-                self.show_snack(str(exc))
-                return
-            job = self._make_transcode_job(spec, plan.inputs[0], plan.output)
-        if cell is not None:
-            cell.job_id = job.id
-            cell.plan_summary = ""
-            cell.error = ""
-            cell.output.clear()
-            cell.output_cleared = False
-            self._console_plans.pop(cell.id, None)
-        self.state.pending_plan = None
-        self._enqueue(job, navigate=False)
-
-    def clear_cache(self) -> None:
-        if any(not job.finished for job in self.state.jobs):
-            self.show_snack("Wait for active jobs before clearing the cache")
+    # ── updates ───────────────────────────────────────────────────────────
+    async def _check_updates(self, silent: bool) -> None:
+        try:
+            data = await check_for_update()
+        except Exception as exc:
+            logger.debug("update check failed: %s", exc)
+            if not silent:
+                self.show_snack(f"Update check failed: {exc}")
             return
-        for name in ("outputs", "picked", "captures"):
-            shutil.rmtree(cache_dir() / name, ignore_errors=True)
-        for child in temp_dir().iterdir():
-            if child.is_dir():
-                shutil.rmtree(child, ignore_errors=True)
-            else:
-                try:
-                    child.unlink()
-                except OSError:
-                    pass
-        self.show_snack("Cached outputs, captures and temporary files cleared")
+        settings_store.set_value("update_checked_at", time.time())
+        self.state.update_available = bool(data)
+        self.state.update_data = data
+        if data and self.page.controls:
+            self.render(light=True)
+        if not silent:
+            self.open_update_dialog()
 
-    def clear_finished(self) -> None:
-        self.state.jobs = [job for job in self.state.jobs if not job.finished]
-        history_store.save(self.state.jobs)
-        self._saved_finished = set()
-        self.render()
+    async def check_updates_now(self) -> None:
+        self.show_snack("Checking for updates…")
+        await self._check_updates(silent=False)
 
-    def cancel_job(self, job_id: str) -> None:
-        if not self.jobs.cancel(job_id):
-            self.show_snack("This job cannot be cancelled by engine 0.9.9")
-        self.render()
 
-    async def save_job(self, job: JobRecord) -> None:
-        if job.status != "completed":
-            return
-        path = Path(job.output_path)
-        is_mobile = bool(getattr(self.page.platform, "is_mobile", lambda: False)())
-        if is_mobile and path.is_file() and path.stat().st_size > MAX_SAF_BYTES:
-            await self.media.share_file(job.output_path)
-            self.show_snack("Large file opened in the share sheet — choose Save to Files")
-            return
-        saved = await self.media.save_file(job.output_path)
-        if saved:
-            self.show_snack(f"Saved to {saved}")
-
-    async def share_job(self, job: JobRecord) -> None:
-        if job.status == "completed":
-            await self.media.share_file(job.output_path)
-
-    def output_for(self, stem: str, suffix: str) -> Path:
-        return unique_output(stem, suffix)
+def build_shell(controller) -> ft.Control:
+    """Compatibility helper for tests and old imports."""
+    return controller.shell.root if getattr(controller, "shell", None) else ft.Container()

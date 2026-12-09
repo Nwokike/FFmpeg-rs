@@ -1,4 +1,11 @@
-"""Writable app directories shared by desktop and Android."""
+"""Writable app directories shared by desktop and Android.
+
+Two tiers matter:
+- ``data_dir()/outputs`` holds finished user results. It survives a cache clear
+  and is what History points at.
+- ``cache_dir()`` holds only regenerable bytes: picked copies, captures,
+  posters and temporary engine scratch.
+"""
 
 from __future__ import annotations
 
@@ -36,8 +43,32 @@ def temp_dir() -> Path:
     )
 
 
+def outputs_dir() -> Path:
+    path = data_dir() / "outputs"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def posters_dir() -> Path:
+    path = cache_dir() / "posters"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def captures_dir() -> Path:
+    path = cache_dir() / "captures"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def picked_dir() -> Path:
+    path = cache_dir() / "picked"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def output_path(name: str) -> Path:
-    path = cache_dir() / "outputs" / name
+    path = outputs_dir() / name
     path.parent.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -58,7 +89,19 @@ def unique_output(stem: str, suffix: str) -> Path:
 def cache_bytes(name: str, data: bytes) -> Path:
     original = Path(name)
     digest = hashlib.sha256(data).hexdigest()[:10]
-    path = cache_dir() / "picked" / f"{original.stem}-{digest}{original.suffix or '.bin'}"
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path = picked_dir() / f"{original.stem}-{digest}{original.suffix or '.bin'}"
     path.write_bytes(data)
     return path
+
+
+def human_size(path: Path | None) -> int:
+    if path is None:
+        return 0
+    try:
+        if path.is_file():
+            return path.stat().st_size
+        if path.is_dir():
+            return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
+    except OSError:
+        return 0
+    return 0

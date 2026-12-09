@@ -7,14 +7,14 @@ the PyO3 engine and the Flet UI on the phone before Play signing.
 
 1. `remade_ffmpeg` imports from the bundled Android extension.
 2. The engine registries load (`codecs()`, `formats()`, `matrix()`).
-3. **Settings → Run engine self-test** writes a synthetic WAV, probes it, plans
+3. **Advanced → Run self-test** writes a synthetic WAV, probes it, plans
    targets, transcodes it to FLAC and re-probes the result. Every step and every
    error appears below the button.
-4. Home, Inspector, Targets, Catalog, Convert, Remux, Trim, Filters, Console and
-   Queue render and use the engine.
+4. Home, History, Inspector, Targets, Catalog, Convert, Compress, Trim, Filters,
+   Extract, Remux, Watermark, Console and Settings render and use the engine.
 
 There is no separate verification screen anymore; the self-test is part of
-Settings.
+Advanced.
 
 ## Identity
 
@@ -33,7 +33,7 @@ app and this one cannot be installed side by side. Uninstall the old
 ## Result
 
 - Green self-test: module loaded, FLAC re-probe printed.
-- Red self-test: copy the text from Settings; `adb logcat` also carries Python
+- Red self-test: copy the text from Advanced; `adb logcat` also carries Python
   stderr.
 - The console refuses unsupported flags by name instead of silently dropping
   them.

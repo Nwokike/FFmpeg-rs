@@ -131,7 +131,7 @@ def _output_panel(controller, cell, job) -> ft.Control:
         ),
         padding=tokens.SPACE_SM,
         bgcolor=theme.TERMINAL_BG_DARK,
-        border_radius=tokens.RADIUS_SM,
+        border=ft.OutlineInputBorder(border_radius=tokens.RADIUS_SM),
         width=float("inf"),
     )
 
@@ -255,7 +255,6 @@ def _cell(controller, cell) -> ft.Control:
                 spacing=tokens.SPACE_XS,
             ),
             padding=tokens.SPACE_SM,
-            border_radius=tokens.RADIUS_SM,
             bgcolor=ft.Colors.with_opacity(tokens.OPACITY_TINT, theme.primary(page)),
             border=ft.Border.all(
                 tokens.HAIRLINE,
@@ -271,7 +270,7 @@ def _cell(controller, cell) -> ft.Control:
                         controls=[editor, action_row],
                         spacing=0,
                     ),
-                    border_radius=tokens.RADIUS_SM,
+                    border=ft.OutlineInputBorder(border_radius=tokens.RADIUS_SM),
                     bgcolor=ft.Colors.with_opacity(tokens.OPACITY_WHISPER, theme.text(page)),
                 ),
                 plan_card,
@@ -336,9 +335,20 @@ def build_console(controller) -> ft.Control:
             selectable=True,
         ),
     ]
-    return ft.Column(
-        controls=controls,
-        spacing=tokens.SPACE_SM,
-        scroll=ft.ScrollMode.AUTO,
+    return ft.Container(
+        content=ft.Column(
+            controls=[
+                *controls,
+                ft.Container(height=tokens.NAV_BAR_CLEARANCE),
+            ],
+            spacing=tokens.SPACE_SM,
+            scroll=ft.ScrollMode.AUTO,
+            expand=True,
+        ),
+        padding=ft.Padding.only(
+            left=tokens.SCREEN_PADDING,
+            right=tokens.SCREEN_PADDING,
+            top=tokens.SCREEN_PADDING,
+        ),
         expand=True,
     )
