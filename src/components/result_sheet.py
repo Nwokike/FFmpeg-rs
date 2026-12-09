@@ -6,7 +6,7 @@ from pathlib import Path
 
 import flet as ft
 
-from components.media_preview import video_uri
+from components.media_preview import stop_video_safely, video_uri
 from components.ui import divider, fmt_bytes, kv
 from core import theme, tokens
 
@@ -84,7 +84,7 @@ def show_result(controller, job) -> None:
                     autoplay=False,
                     fit=ft.BoxFit.CONTAIN,
                 )
-                cleanup.append(lambda: page.run_task(video.stop))
+                cleanup.append(lambda: page.run_task(stop_video_safely, video))
                 preview = ft.Container(
                     content=video,
                     height=340,

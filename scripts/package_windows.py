@@ -23,7 +23,7 @@ from pathlib import Path
 APP = "remade-ffmpeg"
 PRODUCT = "Remade FFmpeg"
 PUBLISHER = "Kiri Research Labs"
-APP_ID = "{9C3B7D5A-2F14-4A77-9F0E-6C5B8A1D3E42}"
+APP_ID = "9C3B7D5A-2F14-4A77-9F0E-6C5B8A1D3E42"
 
 ISS_TEMPLATE = """[Setup]
 AppId={app_id}
@@ -122,7 +122,7 @@ def package(args: argparse.Namespace) -> None:
     iss_path = work / "installer.iss"
     iss_path.write_text(
         ISS_TEMPLATE.format(
-            app_id=APP_ID,
+            app_id="{{" + APP_ID + "}",
             product=PRODUCT,
             version=args.version,
             publisher=PUBLISHER,

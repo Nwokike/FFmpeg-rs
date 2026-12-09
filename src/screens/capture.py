@@ -9,7 +9,7 @@ from pathlib import Path
 
 import flet as ft
 
-from components.media_preview import video_uri
+from components.media_preview import stop_video_safely, video_uri
 from components.ui import card
 from core import theme, tokens
 from core.storage_paths import captures_dir
@@ -520,7 +520,7 @@ def _review_capture(
                 clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
                 bgcolor=ft.Colors.BLACK,
             )
-            cleanup.append(lambda: page.run_task(video.stop))
+            cleanup.append(lambda: page.run_task(stop_video_safely, video))
     else:
         try:
             from flet_audio import Audio

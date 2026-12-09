@@ -16,6 +16,14 @@ from core import theme, tokens
 from core.media import MediaSession
 
 
+async def stop_video_safely(video) -> None:
+    """Stop a Video player; safe to call after it has been unmounted."""
+    try:
+        await video.stop()
+    except Exception:
+        pass
+
+
 def video_uri(path: str) -> str:
     text = (path or "").strip()
     if text.startswith(("http://", "https://", "file://")):
@@ -74,7 +82,7 @@ def show_preview(controller) -> None:
                     f"Video preview failed: {getattr(event, 'data', event)}"
                 ),
             )
-            cleanup.append(lambda: page.run_task(video.stop))
+            cleanup.append(lambda: page.run_task(stop_video_safely, video))
             body = ft.Container(
                 content=video,
                 height=380,

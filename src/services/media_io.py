@@ -24,6 +24,9 @@ class MediaIOService:
         )
         self.file_picker = ft.FilePicker()
         self.share = ft.Share()
+        # Linux's Flet client cannot share files; UrlLauncher opens them
+        # with the desktop's default application instead.
+        self._launcher = ft.UrlLauncher()
         self._pick_lock = asyncio.Lock()
         # Flet 1.1.4 services self-register when constructed under the page
         # context. Keep strong references; do not append them again.
@@ -138,14 +141,21 @@ class MediaIOService:
         source = Path(path)
         if not source.is_file():
             return
+        page = getattr(self, "page", None)
+        is_linux_desktop = getattr(page, "platform", None) == ft.PagePlatform.LINUX and not getattr(
+            page, "web", False
+        )
         try:
+            if is_linux_desktop:
+                await self._launcher.launch_url(source.resolve().as_uri())
+                return
             await self.share.share_files(
                 [ft.ShareFile(path=str(source), name=source.name)],
                 title=title or source.name,
                 subject=source.name,
             )
-        except Exception:
-            logger.exception("share failed")
+        except Exception as exc:
+            logger.warning("share unavailable on this platform: %s", exc)
 
     async def open_file(self, path: str) -> None:
         """Open a finished file in another app (share sheet is the portable path)."""
